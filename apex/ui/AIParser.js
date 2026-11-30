@@ -150,31 +150,65 @@ function extractDateRange(text) {
   return null;
 }
 
+// \b của JS chỉ hiểu ký tự ASCII: /\bvà\b/ KHÔNG BAO GIỜ khớp "và" (chữ "à"
+// không phải word-char) → câu "lương trên 30 triệu và active" không được tách
+// và chỉ sinh 1 rule. Dùng ranh giới theo Unicode letter/number thay thế.
+const WB_START = '(?<![\\p{L}\\p{N}_])';
+const WB_END   = '(?![\\p{L}\\p{N}_])';
+
+// "hoặc" nằm trong toán tử so sánh ("lớn hơn hoặc bằng") không phải từ nối
+const OP_HOAC_RE = /(lớn hơn|nhỏ hơn|hơn|trên|dưới)\s+hoặc\s+bằng/giu;
+const OP_HOAC_MASK = '\u0001';
+
+const CONNECTOR_RE = new RegExp(`${WB_START}(và|hoặc|and|or)${WB_END}|[,;]`, 'giu');
+
+/** true nếu câu dùng "hoặc"/"or" làm từ nối (không tính "lớn hơn hoặc bằng") */
+function hasOrConnector(prompt) {
+  const masked = prompt.replace(OP_HOAC_RE, '$1 ' + OP_HOAC_MASK + ' bằng');
+  return new RegExp(`${WB_START}(hoặc|or)${WB_END}`, 'iu').test(masked);
+}
+
+/**
+ * Tách câu thành các đoạn điều kiện, kèm từ nối đứng TRƯỚC mỗi đoạn
+ * ('' cho đoạn đầu, 'and' | 'or'). Không cắt trong ngoặc kép, không cắt
+ * "hoặc" của "lớn hơn hoặc bằng".
+ */
+function splitSegmentsWithConnectors(prompt) {
+  const quotes = [];
+  let masked = prompt
+    .replace(/"([^"]+)"/g, (_, v) => { quotes.push(v); return `__Q${quotes.length - 1}__`; })
+    .replace(/'([^']+)'/g, (_, v) => { quotes.push(v); return `__Q${quotes.length - 1}__`; })
+    .replace(OP_HOAC_RE, '$1 ' + OP_HOAC_MASK + ' bằng');
+
+  const out = [];
+  let last = 0, conn = '';
+  const push = (text, c) => {
+    const restored = text
+      .replace(new RegExp(OP_HOAC_MASK, 'g'), 'hoặc')
+      .replace(/__Q(\d+)__/g, (_, i) => quotes[Number(i)])
+      .trim();
+    if (restored.length > 1) out.push({ text: restored, conn: c });
+  };
+  for (const m of masked.matchAll(CONNECTOR_RE)) {
+    push(masked.slice(last, m.index), conn);
+    const w = (m[1] || '').toLowerCase();
+    conn = (w === 'hoặc' || w === 'or') ? 'or' : 'and';
+    last = m.index + m[0].length;
+  }
+  push(masked.slice(last), conn);
+  return out;
+}
+
+/** Giá trị cho cột boolean: phủ định → false, còn lại → true */
+const BOOL_NEGATIVE_RE = new RegExp(
+  `${WB_START}(không|chưa|ngừng|tắt|nghỉ|inactive|false|no|disabled)${WB_END}`, 'iu');
+function boolValue(seg) { return !BOOL_NEGATIVE_RE.test(seg); }
+
 /**
  * 4. NEW: splitSegments - thông minh hơn, không cắt trong ngoặc kép
  */
 function splitSegments(prompt) {
-  const quotes = [];
-  // Replace quoted strings with placeholders
-  const masked = prompt.replace(/"([^"]+)"/g, (_, v) => {
-    quotes.push(v);
-    return `__Q${quotes.length - 1}__`;
-  });
-  // Also handle single quotes
-  const masked2 = masked.replace(/'([^']+)'/g, (_, v) => {
-    quotes.push(v);
-    return `__Q${quotes.length - 1}__`;
-  });
-  
-  // Split by connectors
-  const parts = masked2.split(/\bvà\b|\bhoặc\b|\band\b|\bor\b|[,;]/i)
-    .map(s => s.trim())
-    .filter(s => s.length > 2);
-  
-  // Restore quoted strings
-  return parts.map(s =>
-    s.replace(/__Q(\d+)__/g, (_, i) => quotes[Number(i)])
-  );
+  return splitSegmentsWithConnectors(prompt).map(s => s.text);
 }
 
 // ── Main AIParser class ───────────────────────────────────────
@@ -318,8 +352,8 @@ VÍ DỤ SAI (KHÔNG LÀM THEO):
     const fields  = this.opts.fields;
     const text    = prompt.toLowerCase();
 
-    // Determine logic
-    const logic = /\b(hoặc|or|hoặc là)\b/i.test(prompt) ? 'or' : 'and';
+    // Determine logic — "hoặc" của "lớn hơn hoặc bằng" không tính là OR
+    let logic = hasOrConnector(prompt) ? 'or' : 'and';
 
     // 1. Check for "between" range FIRST (before other operators)
     const numRange = extractRange(text);
@@ -430,10 +464,28 @@ VÍ DỤ SAI (KHÔNG LÀM THEO):
     }
 
     // 4. FIX: Use smart splitSegments instead of simple split
-    const segments = splitSegments(prompt);
+    const segParts = splitSegmentsWithConnectors(prompt);
+    // "phòng ban Kinh doanh hoặc Kỹ thuật": đoạn sau "hoặc" không nhắc tên cột
+    // nào → là thêm 1 giá trị cho rule text ngay trước → gộp thành anyof.
+    let orMergedIntoAnyof = 0;
+    const mentionsField = segLow => fields.some(f =>
+      [f.field.toLowerCase(), (f.label || '').toLowerCase()].some(a => a && segLow.includes(a)));
 
-    segments.forEach(seg => {
+    segParts.forEach(({ text: seg, conn }) => {
       const segLow = seg.toLowerCase();
+
+      if (conn === 'or' && rules.length && !mentionsField(segLow) && !/\d/.test(seg)) {
+        const prev = rules[rules.length - 1];
+        const prevField = fields.find(f => f.field === prev.field);
+        const isText = prevField && (prevField.dataType === 'string' || prevField.dataType === 'enum' || !prevField.dataType);
+        if (isText && ['=', 'contains', 'anyof'].includes(prev.op)) {
+          const extra = seg.replace(/["']/g, '').trim();
+          prev.value = prev.op === 'anyof' ? [...prev.value, extra] : [prev.value, extra];
+          prev.op = 'anyof';
+          orMergedIntoAnyof++;
+          return;
+        }
+      }
 
       // 6. NEW: Check for multi-value "anyof" pattern first
       // Pattern: "field value1 hoặc value2" in same segment
@@ -465,7 +517,7 @@ VÍ DỤ SAI (KHÔNG LÀM THEO):
         const matched = aliases.some(a => a && segLow.includes(a));
         if (!matched) continue;
 
-        const op    = detectOperator(seg);
+        let op      = detectOperator(seg);
         let value;
 
         if (['isblank','isnotblank'].includes(op)) {
@@ -476,8 +528,18 @@ VÍ DỤ SAI (KHÔNG LÀM THEO):
           value = extractNumber(seg);
           if (value === null) continue;
         } else if (f.dataType === 'boolean') {
-          value = /có|yes|true|bật|active|đang/i.test(seg);
+          // Cột boolean luôn so "=" — "không active" / "inactive" → false.
+          // (Trước đây op lấy theo từ khoá khác trong câu, vd "từ" → ">=",
+          // và "inactive" chứa "active" nên bị hiểu thành true.)
+          rules.push({ field: f.field, op: '=', value: boolValue(seg) });
+          break;
         } else if (f.dataType === 'date' || f.dataType === 'datetime') {
+          // Cột ngày: "sau" / "trước" đứng một mình cũng là so sánh
+          // (bảng VI_OPERATORS chỉ có "sau ngày" / "trước ngày")
+          if (op === '=') {
+            if (new RegExp(`${WB_START}sau${WB_END}`, 'iu').test(seg)) op = '>';
+            else if (new RegExp(`${WB_START}trước${WB_END}`, 'iu').test(seg)) op = '<';
+          }
           // 2. NEW: Use extractDate for date fields
           value = extractDate(seg);
           if (value === null) {
@@ -512,6 +574,12 @@ VÍ DỤ SAI (KHÔNG LÀM THEO):
         break;
       }
     });
+
+    // Mọi "hoặc" đều đã được gộp thành anyof trong cùng 1 rule → các rule
+    // còn lại nối với nhau bằng AND
+    if (logic === 'or' && orMergedIntoAnyof && !segParts.some((p, i) => i > 0 && p.conn === 'or' && mentionsField(p.text.toLowerCase()))) {
+      logic = 'and';
+    }
 
     // Heuristic: detect active/inactive, level keywords
     if (!rules.length) {
