@@ -1,0 +1,2917 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ApexGrid v2.0 — Demo & Documentation</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/theme.css">
+<link rel="stylesheet" href="css/form.css">
+<style>
+/* ═══════════════════════════════════════════════════════════
+BASE STYLES — từ apexgrid-demo.html
+═══════════════════════════════════════════════════════════ */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+--bg: #0d1117;
+--surface: #161b22;
+--surface2: #21262d;
+--border: #30363d;
+--border2: #21262d;
+--text: #e6edf3;
+--text2: #8b949e;
+--text3: #6e7681;
+--accent: #2563eb;
+--accent-s: #1d4ed8;
+--accent-glow: rgba(37,99,235,0.18);
+--green: #3fb950;
+--red: #f85149;
+--yellow: #d29922;
+--purple: #a371f7;
+--sidebar-w: 260px;
+--topbar-h: 52px;
+--radius: 10px;
+--font: 'Inter', system-ui, sans-serif;
+--mono: 'JetBrains Mono', monospace;
+}
+
+html { scroll-behavior: smooth; }
+body { font-family: var(--font); background: var(--bg); color: var(--text); min-height: 100vh; -webkit-font-smoothing: antialiased; }
+
+/* Scrollbar */
+::-webkit-scrollbar { width: 5px; height: 5px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--border); border-radius: 9px; }
+
+/* ═══════════════════════════════════════════════════════════
+TOPBAR
+═══════════════════════════════════════════════════════════ */
+.topbar {
+position: fixed; top: 0; left: 0; right: 0; z-index: 500;
+height: var(--topbar-h);
+background: rgba(13,17,23,.92);
+border-bottom: 1px solid var(--border);
+backdrop-filter: blur(12px);
+display: flex; align-items: center; padding: 0 20px; gap: 12px;
+}
+.logo {
+display: flex; align-items: center; gap: 9px;
+font-weight: 700; font-size: 15px; color: var(--text);
+text-decoration: none; flex-shrink: 0;
+}
+.logo-icon {
+width: 28px; height: 28px; border-radius: 7px;
+background: linear-gradient(135deg, #2563eb, #7c3aed);
+display: flex; align-items: center; justify-content: center;
+font-size: 13px; font-weight: 800; color: #fff; flex-shrink: 0;
+}
+.logo-ver { font-family: var(--mono); font-size: 11px; color: var(--text3); }
+.topbar-sep { width: 1px; height: 16px; background: var(--border); }
+.topbar-sub { font-size: 12px; color: var(--text3); }
+.topbar-right { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+.tag-pill {
+padding: 3px 10px; border: 1px solid var(--border); border-radius: 20px;
+font-size: 11px; color: var(--text3); font-family: var(--mono);
+}
+.theme-toggle {
+padding: 5px 12px; border: 1px solid var(--border); border-radius: 20px;
+background: transparent; color: var(--text2); cursor: pointer;
+font-size: 12px; font-weight: 600; font-family: var(--font);
+transition: all .15s;
+}
+.theme-toggle:hover { background: var(--surface2); color: var(--text); }
+
+/* ═══════════════════════════════════════════════════════════
+LAYOUT + SIDEBAR
+═══════════════════════════════════════════════════════════ */
+.layout { display: flex; padding-top: var(--topbar-h); min-height: 100vh; }
+
+.sidebar {
+position: fixed; top: var(--topbar-h); left: 0; bottom: 0;
+width: var(--sidebar-w);
+background: var(--surface);
+border-right: 1px solid var(--border);
+overflow-y: auto; padding: 12px 8px; z-index: 400;
+display: flex; flex-direction: column; gap: 2px;
+}
+.sidebar-section { margin-bottom: 4px; }
+.sidebar-label {
+font-size: 10px; font-weight: 700; text-transform: uppercase;
+letter-spacing: .08em; color: var(--text3); padding: 6px 10px 4px;
+}
+.nav-item {
+display: flex; align-items: center; gap: 8px;
+padding: 6px 10px; border-radius: 6px;
+font-size: 12.5px; font-weight: 500; color: var(--text2);
+cursor: pointer; text-decoration: none;
+transition: background .12s, color .12s; border: none; background: none; width: 100%; text-align: left;
+}
+.nav-item:hover { background: var(--surface2); color: var(--text); }
+.nav-item.active { background: var(--accent-glow); color: #60a5fa; font-weight: 600; }
+.nav-dot { width: 5px; height: 5px; border-radius: 50%; background: currentColor; flex-shrink: 0; opacity: .6; }
+.nav-item.active .nav-dot { opacity: 1; }
+
+/* ═══════════════════════════════════════════════════════════
+MAIN CONTENT
+═══════════════════════════════════════════════════════════ */
+.main { margin-left: var(--sidebar-w); flex: 1; padding: 32px 36px 100px; max-width: 1200px; }
+
+/* ═══════════════════════════════════════════════════════════
+SECTION
+═══════════════════════════════════════════════════════════ */
+.section { margin-bottom: 64px; scroll-margin-top: calc(var(--topbar-h) + 16px); }
+.section-id { font-family: var(--mono); font-size: 11px; color: var(--accent); margin-bottom: 6px; font-weight: 600; }
+.section-title {
+font-size: 20px; font-weight: 700; color: var(--text);
+display: flex; align-items: center; gap: 10px; margin-bottom: 5px;
+}
+.section-icon {
+width: 32px; height: 32px; border-radius: 8px;
+background: var(--surface2); border: 1px solid var(--border);
+display: flex; align-items: center; justify-content: center; font-size: 15px; flex-shrink: 0;
+}
+.section-desc { font-size: 13px; color: var(--text2); line-height: 1.65; margin-top: 4px; max-width: 680px; }
+
+/* ═══════════════════════════════════════════════════════════
+HERO
+═══════════════════════════════════════════════════════════ */
+.hero {
+background: linear-gradient(135deg, #0f172a 0%, #1a2540 60%, #0f172a 100%);
+border: 1px solid #1e293b; border-radius: 14px;
+padding: 32px 36px; margin-bottom: 40px; position: relative; overflow: hidden;
+}
+.hero::before { content:''; position:absolute; top:-60px; right:-60px; width:260px; height:260px; background:radial-gradient(circle, rgba(37,99,235,.18), transparent 70%); border-radius:50%; }
+.hero-eyebrow { font-size:10px; font-weight:800; text-transform:uppercase; letter-spacing:.12em; color:#2563eb; margin-bottom:10px; }
+.hero-title { font-size:28px; font-weight:800; color:#f1f5f9; line-height:1.2; margin-bottom:10px; letter-spacing:-.5px; }
+.hero-title em { background: linear-gradient(135deg,#60a5fa,#a78bfa); -webkit-background-clip:text; -webkit-text-fill-color:transparent; font-style:normal; }
+.hero-desc { font-size:13.5px; color:#64748b; line-height:1.75; max-width:600px; }
+.hero-meta { display:flex; flex-wrap:wrap; gap:16px; margin-top:18px; }
+.hero-stat { display:flex; align-items:center; gap:7px; }
+.hero-stat-val { font-size:18px; font-weight:800; color:#f1f5f9; }
+.hero-stat-label { font-size:12px; color:#64748b; }
+.hero-tags { display:flex; flex-wrap:wrap; gap:5px; margin-top:14px; }
+.hero-tag { padding:3px 10px; background:rgba(37,99,235,.12); border:1px solid rgba(37,99,235,.2); border-radius:20px; font-size:11.5px; font-weight:600; color:#93c5fd; }
+
+/* ═══════════════════════════════════════════════════════════
+COMPONENT CARD
+═══════════════════════════════════════════════════════════ */
+.comp-card {
+border: 1px solid var(--border);
+border-radius: var(--radius);
+overflow: hidden;
+margin-top: 20px;
+}
+.panel-manual {
+background: var(--surface2);
+border-bottom: 1px solid var(--border);
+}
+.panel-manual-head {
+display: flex; align-items: center; justify-content: space-between;
+padding: 10px 16px;
+cursor: pointer;
+user-select: none;
+}
+.panel-manual-title {
+font-size: 12px; font-weight: 700; color: var(--text2);
+text-transform: uppercase; letter-spacing: .07em;
+display: flex; align-items: center; gap: 7px;
+}
+.panel-manual-title::before { content: '📖'; font-size: 13px; }
+.manual-toggle {
+width: 22px; height: 22px; border-radius: 5px;
+background: var(--border); color: var(--text2);
+border: none; cursor: pointer; display: flex; align-items: center; justify-content: center;
+font-size: 11px; transition: background .12s;
+font-family: var(--mono); font-weight: 700; flex-shrink: 0;
+}
+.manual-toggle:hover { background: var(--accent); color: #fff; }
+.panel-manual-body {
+padding: 0 16px 14px;
+display: none;
+}
+.panel-manual-body.open { display: block; }
+.manual-table { width: 100%; border-collapse: collapse; font-size: 12px; font-family: var(--mono); margin-top: 8px; }
+.manual-table th { text-align: left; color: var(--text3); font-weight: 600; padding: 4px 8px; border-bottom: 1px solid var(--border); font-family: var(--font); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; }
+.manual-table td { padding: 5px 8px; border-bottom: 1px solid var(--border2); color: var(--text2); vertical-align: top; }
+.manual-table td:first-child { color: #79c0ff; }
+.manual-table td:nth-child(2) { color: #a371f7; }
+.manual-table tr:last-child td { border-bottom: none; }
+.manual-code { font-size: 11px; color: var(--text3); margin-top: 10px; background: var(--bg); border-radius: 6px; padding: 10px 12px; line-height: 1.7; overflow-x: auto; }
+.manual-code span.k { color: #f78166; }
+.manual-code span.v { color: #a5d6ff; }
+.manual-code span.c { color: #8b949e; }
+.manual-code span.s { color: #79c0ff; }
+.manual-code span.b { color: #d2a8ff; }
+.manual-code span.n { color: #3fb950; }
+
+.panel-demo {
+background: var(--surface);
+}
+.panel-demo-body {
+padding: 22px 20px;
+}
+
+.panel-actions {
+border-top: 1px solid var(--border);
+background: var(--surface2);
+padding: 12px 16px;
+}
+.action-panel-title {
+font-size: 10.5px; font-weight: 700; text-transform: uppercase;
+letter-spacing: .07em; color: var(--text3); margin-bottom: 10px;
+}
+.action-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.action-check {
+display: flex; align-items: center; gap: 6px;
+font-size: 12px; color: var(--text2); cursor: pointer;
+padding: 5px 10px; border-radius: 6px; background: var(--bg);
+border: 1px solid var(--border); transition: border-color .12s;
+user-select: none;
+}
+.action-check:hover { border-color: var(--accent); color: var(--text); }
+.action-check input[type=checkbox] { accent-color: var(--accent); width: 13px; height: 13px; cursor: pointer; }
+.action-btn {
+padding: 5px 12px; border-radius: 6px;
+background: var(--accent); color: #fff;
+border: none; cursor: pointer; font-size: 12px; font-weight: 600;
+font-family: var(--font); transition: background .12s;
+}
+.action-btn:hover { background: var(--accent-s); }
+.action-btn.ghost {
+background: transparent; color: var(--text2);
+border: 1px solid var(--border);
+}
+.action-btn.ghost:hover { background: var(--surface2); color: var(--text); border-color: var(--text3); }
+.action-sep { width: 1px; height: 18px; background: var(--border); }
+.action-label { font-size: 11px; color: var(--text3); }
+.action-select {
+padding: 4px 8px; border-radius: 6px; border: 1px solid var(--border);
+background: var(--bg); color: var(--text2); font-size: 12px;
+font-family: var(--font); cursor: pointer;
+}
+
+/* ═══════════════════════════════════════════════════════════
+CONSOLE PANEL
+═══════════════════════════════════════════════════════════ */
+.panel-console {
+border-top: 1px solid var(--border);
+background: #0a0e14;
+}
+.console-head {
+display: flex; align-items: center; justify-content: space-between;
+padding: 8px 16px;
+border-bottom: 1px solid var(--border);
+}
+.console-title {
+font-size: 11px; font-weight: 700; color: var(--text3);
+text-transform: uppercase; letter-spacing: .07em;
+}
+.console-clear {
+padding: 3px 10px; border-radius: 4px;
+background: transparent; color: var(--text3);
+border: 1px solid var(--border);
+font-size: 10.5px; cursor: pointer;
+font-family: var(--font); transition: all .12s;
+}
+.console-clear:hover { background: var(--surface2); color: var(--text); border-color: var(--text3); }
+.console-body {
+padding: 10px 16px; max-height: 180px; overflow-y: auto;
+font-family: var(--mono); font-size: 11px; line-height: 1.8;
+}
+.console-entry {
+display: flex; align-items: flex-start; gap: 8px;
+padding: 4px 0; border-bottom: 1px solid var(--border2);
+}
+.console-entry:last-child { border-bottom: none; }
+.console-time {
+color: var(--text3); font-size: 10px; flex-shrink: 0;
+font-family: var(--mono);
+}
+.console-event { color: #79c0ff; font-weight: 600; }
+.console-value { color: var(--green); }
+.console-sep { color: var(--text3); }
+
+/* ═══════════════════════════════════════════════════════════
+API ENTRY (Swagger-style)
+═══════════════════════════════════════════════════════════ */
+.api-entry {
+border: 1.5px solid var(--border);
+border-radius: var(--radius);
+margin-bottom: 10px;
+overflow: hidden;
+transition: box-shadow .15s;
+}
+.api-entry:hover { box-shadow: 0 4px 16px rgba(0,0,0,.08); }
+.api-entry.open { border-color: var(--accent); }
+.api-entry-header {
+display: flex; align-items: center; gap: 10px;
+padding: 12px 16px;
+background: var(--surface);
+cursor: pointer;
+user-select: none;
+transition: background .12s;
+}
+.api-entry-header:hover { background: var(--surface2); }
+.api-entry.open .api-entry-header {
+background: var(--accent-glow);
+border-bottom: 1px solid var(--border);
+}
+.api-method {
+padding: 3px 9px; border-radius: 5px;
+font-family: var(--mono); font-size: 11px; font-weight: 700;
+flex-shrink: 0;
+}
+.method-new { background: #2563eb; color: #fff; }
+.method-static { background: #16a34a; color: #fff; }
+.method-get { background: #0891b2; color: #fff; }
+.method-option { background: #7c3aed; color: #fff; }
+.method-event { background: #ea580c; color: #fff; }
+.method-type { background: #64748b; color: #fff; }
+.api-name { font-family: var(--mono); font-size: 13.5px; font-weight: 600; color: var(--text); }
+.api-entry.open .api-name { color: var(--accent); }
+.api-summary { flex: 1; font-size: 13px; color: var(--text3); margin-left: 6px; }
+.api-chevron { color: var(--text3); font-size: 11px; transition: transform .2s; flex-shrink: 0; }
+.api-entry.open .api-chevron { transform: rotate(90deg); color: var(--accent); }
+.api-body {
+display: none;
+background: var(--surface);
+border-top: 1px solid var(--border);
+}
+.api-entry.open .api-body { display: block; }
+.api-body-inner { padding: 18px 18px 20px; }
+.api-body { pointer-events: none; }
+.api-body * { pointer-events: auto; }
+
+/* ═══════════════════════════════════════════════════════════
+CODE BLOCKS
+═══════════════════════════════════════════════════════════ */
+.code-block {
+position: relative;
+background: var(--bg);
+border-radius: var(--radius);
+margin: 12px 0;
+overflow: hidden;
+border: 1px solid var(--border);
+}
+.code-block pre {
+padding: 14px 16px;
+font-family: var(--mono); font-size: 12.5px; line-height: 1.75;
+color: var(--text);
+overflow-x: auto;
+white-space: pre;
+}
+.code-block span.k { color: #f78166; }
+.code-block span.v { color: #a5d6ff; }
+.code-block span.c { color: #8b949e; }
+.code-block span.s { color: #79c0ff; }
+.code-block span.b { color: #d2a8ff; }
+.code-block span.n { color: #3fb950; }
+
+/* ═══════════════════════════════════════════════════════════
+NOTES
+═══════════════════════════════════════════════════════════ */
+.note {
+display: flex; gap: 10px; padding: 11px 14px;
+border-radius: var(--radius); margin: 12px 0;
+font-size: 13px; line-height: 1.6;
+}
+.note-icon { font-size: 15px; flex-shrink: 0; margin-top: 1px; }
+.note.info { background: rgba(37,99,235,.12); border-left: 3px solid var(--accent); }
+.note.success { background: rgba(63,185,80,.12); border-left: 3px solid var(--green); }
+.note.warning { background: rgba(210,153,34,.12); border-left: 3px solid var(--yellow); }
+.note.danger { background: rgba(248,81,73,.12); border-left: 3px solid var(--red); }
+
+/* ═══════════════════════════════════════════════════════════
+HELPERS
+═══════════════════════════════════════════════════════════ */
+.row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.row3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 14px; }
+.demo-label {
+font-size: 10.5px; font-weight: 700; text-transform: uppercase;
+letter-spacing: .07em; color: var(--text3); margin-bottom: 6px;
+}
+.out-box {
+padding: 8px 11px; background: var(--bg); border: 1px solid var(--border);
+border-radius: 6px; font-family: var(--mono); font-size: 12px;
+color: var(--text2); min-height: 32px; margin-top: 8px;
+}
+.out-box.green { border-color: var(--green); color: var(--green); }
+.event-log {
+background: var(--bg); border-radius: 6px; padding: 8px 12px;
+font-family: var(--mono); font-size: 11px; color: var(--text3);
+min-height: 52px; max-height: 100px; overflow-y: auto; line-height: 1.9;
+border: 1px solid var(--border);
+}
+.ev-time { color: var(--text3); font-size: 10px; }
+.ev-key { color: #79c0ff; }
+.ev-val { color: var(--green); }
+
+/* Responsive */
+@media (max-width: 900px) {
+.sidebar { display: none; }
+.main { margin-left: 0; padding: 20px 16px 80px; }
+.row2, .row3 { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+
+<!-- ═══════════ TOPBAR ═══════════ -->
+<header class="topbar">
+<a href="#" class="logo">
+<div class="logo-icon">AG</div>
+ApexGrid
+<span class="logo-ver">v2.0</span>
+</a>
+<div class="topbar-sep"></div>
+<span class="topbar-sub">Demo & Documentation</span>
+<div class="topbar-right">
+<span class="tag-pill">17 modules · 300KB</span>
+<button class="theme-toggle" id="themeToggle">🌙 Dark</button>
+</div>
+</header>
+
+<!-- ═══════════ SIDEBAR ═══════════ -->
+<nav class="sidebar" id="sidebar">
+<div class="sidebar-section">
+<div class="sidebar-label">Getting Started</div>
+<a class="nav-item active" data-target="intro" href="#intro"><div class="nav-dot"></div>Giới thiệu</a>
+<a class="nav-item" data-target="install" href="#install"><div class="nav-dot"></div>Cài đặt</a>
+</div>
+<div class="sidebar-section">
+<div class="sidebar-label">Core Modules</div>
+<a class="nav-item" data-target="datasource" href="#datasource"><div class="nav-dot"></div>DataSource</a>
+<a class="nav-item" data-target="typesystem" href="#typesystem"><div class="nav-dot"></div>TypeSystem</a>
+<a class="nav-item" data-target="validation" href="#validation"><div class="nav-dot"></div>ValidationEngine</a>
+<a class="nav-item" data-target="state" href="#state"><div class="nav-dot"></div>StateManager</a>
+</div>
+<div class="sidebar-section">
+<div class="sidebar-label">Grid & Form</div>
+<a class="nav-item" data-target="apexgrid" href="#apexgrid"><div class="nav-dot"></div>ApexGrid</a>
+<a class="nav-item" data-target="apexform" href="#apexform"><div class="nav-dot"></div>ApexForm</a>
+<a class="nav-item" data-target="querybuilder" href="#querybuilder"><div class="nav-dot"></div>QueryBuilder</a>
+</div>
+<div class="sidebar-section">
+<div class="sidebar-label">Editors</div>
+<a class="nav-item" data-target="textbox" href="#textbox"><div class="nav-dot"></div>TextBox</a>
+<a class="nav-item" data-target="numberbox" href="#numberbox"><div class="nav-dot"></div>NumberBox</a>
+<a class="nav-item" data-target="combobox" href="#combobox"><div class="nav-dot"></div>ComboBox</a>
+<a class="nav-item" data-target="datebox" href="#datebox"><div class="nav-dot"></div>DateBox</a>
+<a class="nav-item" data-target="textarea" href="#textarea"><div class="nav-dot"></div>TextArea</a>
+<a class="nav-item" data-target="checkbox" href="#checkbox"><div class="nav-dot"></div>CheckBox</a>
+<a class="nav-item" data-target="multiswitch" href="#multiswitch"><div class="nav-dot"></div>MultiSwitch</a>
+</div>
+<div class="sidebar-section">
+<div class="sidebar-label">UI Components</div>
+<a class="nav-item" data-target="toast" href="#toast"><div class="nav-dot"></div>Toast</a>
+<a class="nav-item" data-target="contextmenu" href="#contextmenu"><div class="nav-dot"></div>ContextMenu</a>
+<a class="nav-item" data-target="charts" href="#charts"><div class="nav-dot"></div>Charts</a>
+<a class="nav-item" data-target="badge" href="#badge"><div class="nav-dot"></div>Badge</a>
+<a class="nav-item" data-target="tooltip" href="#tooltip"><div class="nav-dot"></div>Tooltip</a>
+</div>
+<div class="sidebar-section">
+<div class="sidebar-label">Advanced</div>
+<a class="nav-item" data-target="querybuilder" href="#querybuilder"><div class="nav-dot"></div>QueryBuilder</a>
+<a class="nav-item" data-target="dialogs" href="#dialogs"><div class="nav-dot"></div>ConfirmDialog &amp; Progress</a>
+<a class="nav-item" data-target="excelexporter" href="#excelexporter"><div class="nav-dot"></div>ExcelExporter</a>
+<a class="nav-item" data-target="aiparser" href="#aiparser"><div class="nav-dot"></div>AIParser</a>
+<a class="nav-item" data-target="minibarchart" href="#minibarchart"><div class="nav-dot"></div>MiniBarChart</a>
+</div>
+</nav>
+
+<!-- ═══════════ MAIN ═══════════ -->
+<main class="main">
+
+<!-- ═══════════ INTRO ═══════════ -->
+<section class="section" id="intro">
+<div class="hero">
+<div class="hero-eyebrow">ApexGrid v2.0 — Enterprise DataGrid Library</div>
+<div class="hero-title">Xây dựng bảng dữ liệu <em>chuyên nghiệp</em><br>với Vanilla JavaScript</div>
+<div class="hero-desc">Kiến trúc module hoá 17 file, zero dependency. Lấy cảm hứng từ DevExpress — Filter Popup, Virtual Scroll, Lookup API, QueryBuilder, ApexForm, State Persistence và dark mode.</div>
+<div class="hero-meta">
+<div class="hero-stat"><span class="hero-stat-val">17</span><span class="hero-stat-label">Modules</span></div>
+<div class="hero-stat"><span class="hero-stat-val">300</span><span class="hero-stat-label">KB bundle</span></div>
+<div class="hero-stat"><span class="hero-stat-val">0</span><span class="hero-stat-label">Dependencies</span></div>
+<div class="hero-stat"><span class="hero-stat-val">ES6+</span><span class="hero-stat-label">Vanilla JS</span></div>
+</div>
+<div class="hero-tags">
+<span class="hero-tag">ApexGrid</span>
+<span class="hero-tag">ApexForm</span>
+<span class="hero-tag">QueryBuilder</span>
+<span class="hero-tag">VirtualScroll</span>
+<span class="hero-tag">ExcelExporter</span>
+<span class="hero-tag">AIParser</span>
+<span class="hero-tag">Dark Mode</span>
+</div>
+</div>
+</section>
+
+<!-- ═══════════ INSTALL ═══════════ -->
+<section class="section" id="install">
+<div class="section-id">#install</div>
+<div class="section-title"><span class="section-icon">⚙</span>Cài đặt</div>
+<div class="section-desc">Thêm vào dự án trong 1 phút — không cần build tool, không cần Node.js</div>
+
+<div class="comp-card">
+<div class="panel-manual">
+<div class="panel-manual-body open">
+<div class="note info"><div class="note-icon">ℹ</div><div>Tất cả file phải nằm cùng thư mục: <code>apexgrid-v2.bundle.js</code>, <code>css/theme.css</code>, <code>css/form.css</code>.</div></div>
+
+<div class="manual-code"><span class="c"><!-- 1. CSS --></span>
+<<span class="b">link</span> <span class="s">rel</span>=<span class="v">"stylesheet"</span> <span class="s">href</span>=<span class="v">"css/theme.css"</span>>
+<<span class="b">link</span> <span class="s">rel</span>=<span class="v">"stylesheet"</span> <span class="s">href</span>=<span class="v">"css/form.css"</span>>
+
+<<span class="c"><!-- 2. Bundle JS --></span>>
+<<span class="b">script</span> <span class="s">src</span>=<span class="v">"apexgrid-v2.bundle.js"</span>></<span class="b">script</span>>
+
+<<span class="c"><!-- 3. Sử dụng --></span>>
+<<span class="b">script</span>>
+<span class="k">const</span> { <span class="b">ApexGrid</span>, <span class="b">Toast</span>, <span class="b">ExcelExporter</span> } = <span class="b">window</span>.<span class="b">ApexGridV2</span>;
+
+<span class="k">const</span> grid = <span class="k">new</span> <span class="b">ApexGrid</span>(<span class="v">'#container'</span>, {
+dataSource: myData,
+keyField: <span class="v">'id'</span>,
+});
+</<span class="b">script</span>></div>
+
+<div class="note success"><div class="note-icon">✓</div><div>Mở file HTML trực tiếp bằng trình duyệt — không cần web server.</div></div>
+</div>
+</div>
+</div>
+</section>
+
+<!-- ═══════════ DATASOURCE ═══════════ -->
+<section class="section" id="datasource">
+<div class="section-id">#datasource</div>
+<div class="section-title"><span class="section-icon">💾</span>DataSource</div>
+<div class="section-desc">Tầng dữ liệu trung tâm — local array, remote API, CRUD, lookup cache</div>
+
+<div class="comp-card">
+<div class="panel-manual">
+<div class="panel-manual-head" onclick="toggleManual(this)">
+<span class="panel-manual-title">API Reference</span>
+<button class="manual-toggle">+</button>
+</div>
+<div class="panel-manual-body">
+<table class="manual-table">
+<tr><th>Option</th><th>Type</th><th>Default</th><th>Mô tả</th></tr>
+<tr><td>data</td><td>Array</td><td>[]</td><td>Mảng dữ liệu local</td></tr>
+<tr><td>url</td><td>string</td><td>null</td><td>URL API endpoint</td></tr>
+<tr><td>remote</td><td>boolean</td><td>false</td><td>Bật remote mode</td></tr>
+<tr><td>key</td><td>string</td><td>'id'</td><td>Primary key field</td></tr>
+<tr><td>pageSize</td><td>number</td><td>20</td><td>Số record mỗi trang</td></tr>
+</table>
+<div class="manual-code"><span class="k">// Local array</span>
+<span class="k">const</span> ds = <span class="k">new</span> <span class="b">DataSource</span>({
+data: [{id:1, name:<span class="v">'An'</span>}, {id:2, name:<span class="v">'Bình'</span>}],
+key: <span class="v">'id'</span>
+});
+
+<span class="k">// Remote API</span>
+<span class="k">const</span> ds = <span class="k">new</span> <span class="b">DataSource</span>({
+url: <span class="v">'/api/employees'</span>,
+remote: <span class="k">true</span>,
+dataField: <span class="v">'data'</span>,
+totalField: <span class="v">'totalCount'</span>
+});</div>
+</div>
+</div>
+<div class="panel-demo">
+<div class="panel-demo-body">
+<div class="row2">
+<div>
+<div class="demo-label">Load Operations</div>
+<button class="action-btn" onclick="dsLoadAll()" style="margin-bottom:6px;width:100%">Load tất cả</button>
+<button class="action-btn ghost" onclick="dsLoadFilter()" style="width:100%">Filter: salary >= 40M</button>
+</div>
+<div>
+<div class="demo-label">Kết quả</div>
+<div class="out-box" id="ds-result" style="min-height:60px;font-size:11.5px">—</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="panel-console">
+<div class="console-head">
+<span class="console-title">📋 Event Log</span>
+<button class="console-clear" onclick="clearDsLog()">🗑 Xóa</button>
+</div>
+<div class="console-body" id="ds-console"></div>
+</div>
+</section>
+
+<!-- ═══════════ TYPESYSTEM ═══════════ -->
+<section class="section" id="typesystem">
+<div class="section-id">#typesystem</div>
+<div class="section-title"><span class="section-icon">🔤</span>TypeSystem</div>
+<div class="section-desc">Hệ thống kiểu dữ liệu và operators cho filter</div>
+
+<div class="comp-card">
+<div class="panel-manual">
+<div class="panel-manual-body open">
+<table class="manual-table">
+<tr><th>Operator</th><th>Kiểu</th><th>Mô tả</th></tr>
+<tr><td>=</td><td>string</td><td>Bằng (case-insensitive cho string)</td></tr>
+<tr><td>!=</td><td>string</td><td>Khác</td></tr>
+<tr><td>></td><td>string</td><td>Lớn hơn (number, date, string)</td></tr>
+<tr><td>>=</td><td>string</td><td>Lớn hơn hoặc bằng</td></tr>
+<tr><td><</td><td>string</td><td>Nhỏ hơn</td></tr>
+<tr><td><=</td><td>string</td><td>Nhỏ hơn hoặc bằng</td></tr>
+<tr><td>contains</td><td>string</td><td>Chứa (case-insensitive)</td></tr>
+<tr><td>startsWith</td><td>string</td><td>Bắt đầu với</td></tr>
+<tr><td>endsWith</td><td>string</td><td>Kết thúc với</td></tr>
+<tr><td>in</td><td>string</td><td>Trong danh sách</td></tr>
+<tr><td>between</td><td>string</td><td>Trong khoảng [min, max]</td></tr>
+</table>
+<div class="manual-code"><span class="c">// So sánh số</span>
+TypeSystem.<span class="b">compare</span>(<span class="n">50000000</span>, <span class="v">'>='</span>, <span class="n">40000000</span>); <span class="c">// → true</span>
+
+<span class="c">// So sánh string (case-insensitive)</span>
+TypeSystem.<span class="b">compare</span>(<span class="v">'Nguyen Van An'</span>, <span class="v">'contains'</span>, <span class="v">'an'</span>); <span class="c">// → true</span>
+
+<span class="c">// So sánh between</span>
+TypeSystem.<span class="b">compare</span>(<span class="n">50</span>, <span class="v">'between'</span>, [<span class="n">40</span>, <span class="n">60</span>]); <span class="c">// → true</span></div>
+</div>
+</div>
+<div class="panel-demo">
+<div class="panel-demo-body">
+<div class="action-row" style="flex-wrap:wrap;gap:8px">
+<button class="action-btn ghost" onclick="tsRun('>=')">50000000 >= 40000000</button>
+<button class="action-btn ghost" onclick="tsRun('contains')">'Nguyen Van An' contains 'an'</button>
+<button class="action-btn ghost" onclick="tsRun('between')">50 between [40, 60]</button>
+<button class="action-btn ghost" onclick="tsRun('startsWith')">'Apex' startsWith 'Ap'</button>
+</div>
+</div>
+</div>
+<div class="panel-console">
+<div class="console-head">
+<span class="console-title">📋 Compare Log</span>
+<button class="console-clear" onclick="clearTsLog()">🗑 Xóa</button>
+</div>
+<div class="console-body" id="ts-console"></div>
+</div>
+</section>
+
+<!-- ═══════════ VALIDATION ═══════════ -->
+<section class="section" id="validation">
+<div class="section-id">#validation</div>
+<div class="section-title"><span class="section-icon">✓</span>ValidationEngine</div>
+<div class="section-desc">Validate form fields với rules</div>
+
+<div class="comp-card">
+<div class="panel-manual">
+<div class="panel-manual-body open">
+<table class="manual-table">
+<tr><th>Rule Type</th><th>Parameters</th><th>Mô tả</th></tr>
+<tr><td>required</td><td>{type:'required', message?}</td><td>Bắt buộc nhập</td></tr>
+<tr><td>minLength</td><td>{type:'minLength', min, message?}</td><td>Độ dài tối thiểu</td></tr>
+<tr><td>maxLength</td><td>{type:'maxLength', max, message?}</td><td>Độ dài tối đa</td></tr>
+<tr><td>min/max</td><td>{type:'min'/'max', value, message?}</td><td>Giá trị tối thiểu/tối đa</td></tr>
+<tr><td>pattern</td><td>{type:'pattern', regex, message?}</td><td>Regex pattern</td></tr>
+<tr><td>email</td><td>{type:'email', message?}</td><td>Email format</td></tr>
+<tr><td>custom</td><td>{type:'custom', validator: fn}</td><td>Custom validator function</td></tr>
+</table>
+<div class="manual-code"><span class="k">const</span> rules = [
+{ type: <span class="v">'required'</span>, message: <span class="v">'Bắt buộc nhập'</span> },
+{ type: <span class="v">'minLength'</span>, min: <span class="n">2</span>, message: <span class="v">'Tối thiểu 2 ký tự'</span> },
+{ type: <span class="v">'email'</span>, message: <span class="v">'Email không hợp lệ'</span> }
+];
+
+<span class="k">const</span> result = ValidationEngine.<span class="b">validate</span>(<span class="v">'abc'</span>, rules);
+<span class="c">// → { isValid: true, errors: [] }</span></div>
+</div>
+</div>
+<div class="panel-demo">
+<div class="panel-demo-body">
+<div style="display:flex;gap:8px;margin-bottom:10px">
+<input type="text" id="val-input" placeholder="Nhập giá trị test..." style="flex:1;padding:8px 12px;border-radius:6px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-family:var(--font);font-size:13px">
+<button class="action-btn" onclick="valRun()">✓ Validate (required + email)</button>
+</div>
+</div>
+</div>
+<div class="panel-console">
+<div class="console-head">
+<span class="console-title">📋 Validate Log</span>
+<button class="console-clear" onclick="clearValLog()">🗑 Xóa</button>
+</div>
+<div class="console-body" id="val-console"></div>
+</div>
+</section>
+
+<!-- ═══════════ STATE MANAGER ═══════════ -->
+<section class="section" id="state">
+<div class="section-id">#state</div>
+<div class="section-title"><span class="section-icon">💾</span>StateManager</div>
+<div class="section-desc">Lưu/khôi phục state vào localStorage</div>
+
+<div class="comp-card">
+<div class="panel-manual">
+<div class="panel-manual-body open">
+<div class="manual-code"><span class="c">// Lưu state của grid</span>
+<span class="k">const</span> gridState = {
+sort: [{ field: <span class="v">'name'</span>, dir: <span class="v">'asc'</span> }],
+filter: { logic: <span class="v">'and'</span>, rules: [...] },
+pageSize: <span class="n">20</span>,
+page: <span class="n">1</span>,
+columnWidths: { name: <span class="n">200</span>, salary: <span class="n">150</span> }
+};
+
+StateManager.<span class="b">save</span>(<span class="v">'my_grid_state'</span>, gridState);
+
+<span class="c">// Khôi phục state</span>
+<span class="k">const</span> saved = StateManager.<span class="b">load</span>(<span class="v">'my_grid_state'</span>);
+<span class="k">if</span> (saved) {
+grid._state.sort = saved.sort;
+grid._state.pageSize = saved.pageSize;
+}
+
+<span class="c">// Xóa state</span>
+StateManager.<span class="b">remove</span>(<span class="v">'my_grid_state'</span>);</div>
+</div>
+</div>
+<div class="panel-demo">
+<div class="panel-demo-body">
+<div class="action-row" style="flex-wrap:wrap;gap:8px">
+<button class="action-btn" onclick="stateSave()">💾 Save state</button>
+<button class="action-btn ghost" onclick="stateLoad()">📂 Load state</button>
+<button class="action-btn ghost" onclick="stateRemove()">🗑 Remove state</button>
+</div>
+</div>
+</div>
+<div class="panel-console">
+<div class="console-head">
+<span class="console-title">📋 State Log</span>
+<button class="console-clear" onclick="clearStateLog()">🗑 Xóa</button>
+</div>
+<div class="console-body" id="state-console"></div>
+</div>
+</section>
+
+<!-- ═══════════ APEXGRID ═══════════ -->
+<section class="section" id="apexgrid">
+<div class="section-id">#apexgrid</div>
+<div class="section-title"><span class="section-icon">📋</span>ApexGrid</div>
+<div class="section-desc">DataGrid đầy đủ: sort, filter, inline edit, pagination, export CSV, column resize/reorder, virtual scroll</div>
+
+<div class="comp-card">
+<div class="panel-manual">
+<div class="panel-manual-head" onclick="toggleManual(this)">
+<span class="panel-manual-title">Feature Keys</span>
+<button class="manual-toggle">+</button>
+</div>
+<div class="panel-manual-body">
+<table class="manual-table">
+<tr><th>Key</th><th>Type</th><th>Default</th><th>Tính năng</th></tr>
+<tr><td>dataSource</td><td>Array|string</td><td>null</td><td>Nguồn dữ liệu</td></tr>
+<tr><td>keyField</td><td>string</td><td>'id'</td><td>Primary key</td></tr>
+<tr><td>height</td><td>string</td><td>null</td><td>Chiều cao (px)</td></tr>
+<tr><td>pageSize</td><td>number</td><td>20</td><td>Số dòng mỗi trang</td></tr>
+<tr><td>allowEditing</td><td>boolean</td><td>true</td><td>✏ Nút Sửa</td></tr>
+<tr><td>allowAdding</td><td>boolean</td><td>true</td><td>➕ Nút Thêm</td></tr>
+<tr><td>allowDeleting</td><td>boolean</td><td>true</td><td>🗑 Nút Xóa</td></tr>
+<tr><td>allowSorting</td><td>boolean</td><td>true</td><td>▲▼ Sort header</td></tr>
+<tr><td>allowFiltering</td><td>boolean</td><td>true</td><td>Filter row</td></tr>
+<tr><td>allowFilterPopup</td><td>boolean</td><td>true</td><td>▾ Filter popup</td></tr>
+<tr><td>allowSearch</td><td>boolean</td><td>true</td><td>🔍 Search box</td></tr>
+<tr><td>allowExport</td><td>boolean</td><td>true</td><td>⬇ Export CSV</td></tr>
+<tr><td>editMode</td><td>string</td><td>'row'</td><td>row | cell | batch</td></tr>
+<tr><td>editType</td><td>string</td><td>'inline'</td><td>inline | form</td></tr>
+<tr><td>density</td><td>string</td><td>'normal'</td><td>compact | normal | comfortable</td></tr>
+</table>
+<div class="manual-code"><span class="k">const</span> grid = <span class="k">new</span> <span class="b">ApexGrid</span>(<span class="v">'#container'</span>, {
+dataSource: employees,
+keyField: <span class="v">'id'</span>,
+height: <span class="v">'500px'</span>,
+pageSize: <span class="n">20</span>,
+
+allowEditing: <span class="k">true</span>,
+allowAdding: <span class="k">true</span>,
+allowDeleting: <span class="k">true</span>,
+allowSorting: <span class="k">true</span>,
+allowFiltering: <span class="k">true</span>,
+allowExport: <span class="k">true</span>,
+
+onRowSaved: (row, action) => {
+Toast.show({ message: <span class="v">'Saved: '</span> + row.name, type: <span class="v">'success'</span> });
+}
+});</div>
+</div>
+</div>
+<div class="panel-demo">
+<div class="panel-demo-body">
+<div id="grid-main" style="min-height:300px"></div>
+</div>
+<div class="panel-actions">
+<div class="action-panel-title">Điều khiển</div>
+<div class="action-row">
+<label class="action-check"><input type="checkbox" id="g-editing" checked onchange="gridLog('allowEditing', this.checked); gridToggle()"> allowEditing</label>
+<label class="action-check"><input type="checkbox" id="g-adding" checked onchange="gridLog('allowAdding', this.checked); gridToggle()"> allowAdding</label>
+<label class="action-check"><input type="checkbox" id="g-deleting" checked onchange="gridLog('allowDeleting', this.checked); gridToggle()"> allowDeleting</label>
+<label class="action-check"><input type="checkbox" id="g-sorting" checked onchange="gridLog('allowSorting', this.checked); gridToggle()"> allowSorting</label>
+<label class="action-check"><input type="checkbox" id="g-multisort" onchange="gridLog('allowMultiSort', this.checked); gridToggle()"> allowMultiSort <span style="opacity:.6;font-weight:400">(hoặc giữ Shift+click)</span></label>
+<label class="action-check"><input type="checkbox" id="g-filtering" checked onchange="gridLog('allowFiltering', this.checked); gridToggle()"> allowFiltering</label>
+<label class="action-check"><input type="checkbox" id="g-search" checked onchange="gridLog('allowSearch', this.checked); gridToggle()"> allowSearch</label>
+<label class="action-check"><input type="checkbox" id="g-selection" onchange="gridLog('allowSelection', this.checked); gridToggle()"> allowSelection</label>
+<label class="action-check"><input type="checkbox" id="g-bulkdelete" onchange="gridLog('allowSelectedDeleting', this.checked); gridToggle()"> allowSelectedDeleting</label>
+<label class="action-check"><input type="checkbox" id="g-export" checked onchange="gridLog('allowExport', this.checked); gridToggle()"> allowExport</label>
+<label class="action-check"><input type="checkbox" id="g-chooser" onchange="gridLog('allowColumnChooser', this.checked); gridToggle()"> allowColumnChooser</label>
+<label class="action-check"><input type="checkbox" id="g-import" onchange="gridLog('importClipboard', this.checked); gridToggle()"> importClipboard</label>
+<label class="action-check"><input type="checkbox" id="g-changed" onchange="gridLog('sendOnlyChangedFields', this.checked); gridToggle()"> sendOnlyChangedFields</label>
+<label class="action-check"><input type="checkbox" id="g-rownum" onchange="gridLog('showRowNumbers', this.checked); gridToggle()"> showRowNumbers</label>
+<label class="action-check"><input type="checkbox" id="g-frozen" onchange="gridLog('frozenColumns', this.checked); gridToggle()"> frozenColumns</label>
+<label class="action-check"><input type="checkbox" id="g-resize" checked onchange="gridLog('allowColumnResize', this.checked); gridToggle()"> allowColumnResize</label>
+<label class="action-check"><input type="checkbox" id="g-reorder" checked onchange="gridLog('allowColumnReorder', this.checked); gridToggle()"> allowColumnReorder</label>
+<label class="action-check"><input type="checkbox" id="g-filterpopup" checked onchange="gridLog('allowFilterPopup', this.checked); gridToggle()"> allowFilterPopup</label>
+<label class="action-check"><input type="checkbox" id="g-alternate" checked onchange="gridLog('rowAlternate', this.checked); gridToggle()"> rowAlternate</label>
+<label class="action-check"><input type="checkbox" id="g-freezerownum" checked onchange="gridLog('freezeRowNumbers', this.checked); gridToggle()"> freezeRowNumbers</label>
+<div class="action-sep"></div>
+<span class="action-label">pageSize:</span>
+<select class="action-select" id="g-pagesize" onchange="gridLog('pageSize', this.value); gridToggle()">
+<option value="10" selected>10</option>
+<option value="20">20</option>
+<option value="50">50</option>
+<option value="0">all</option>
+</select>
+<div class="action-sep"></div>
+<span class="action-label">density:</span>
+<select class="action-select" id="g-density" onchange="gridLog('density', this.value); gridToggle()">
+<option value="compact">compact</option>
+<option value="normal" selected>normal</option>
+<option value="comfortable">comfortable</option>
+</select>
+<div class="action-sep"></div>
+<span class="action-label">editType:</span>
+<select class="action-select" id="g-edittype" onchange="gridLog('editType', this.value); gridToggle()">
+<option value="inline" selected>inline</option>
+<option value="form">form</option>
+</select>
+<div class="action-sep"></div>
+<span class="action-label">editMode:</span>
+<select class="action-select" id="g-editmode" onchange="gridLog('editMode', this.value); gridToggle()">
+<option value="row" selected>row</option>
+<option value="cell">cell</option>
+<option value="batch">batch</option>
+</select>
+</div>
+</div>
+<div class="panel-console">
+<div class="console-head">
+<span class="console-title">📋 Event Log</span>
+<button class="console-clear" onclick="clearGridLog()">🗑 Xóa</button>
+</div>
+<div class="console-body" id="grid-console"></div>
+</div>
+</div>
+</div>
+</section>
+
+<!-- ═══════════ PERFORMANCE TEST ═══════════ -->
+<section class="section" id="performance">
+<div class="section-id">#performance</div>
+<div class="section-title"><span class="section-icon">⚡</span>Performance Test</div>
+<div class="section-desc">Test hiệu năng với dataset lớn — 100,000 records cho Grid và 10,000 items cho ComboBox</div>
+
+<div class="comp-card">
+<div class="panel-manual">
+<div class="panel-manual-body open">
+<div class="manual-code"><span class="c">// Generate 100k records cho Grid</span>
+<span class="k">const</span> bigData = Array.from({ length: 100000 }, (_, i) => ({
+  id: i + 1,
+  name: `Employee ${i + 1}`,
+  dept: depts[i % 6].name,
+  salary: Math.floor(Math.random() * 50 + 15) * 1000000,
+  level: levels[i % 4],
+}));
+
+<span class="c">// Load vào grid</span>
+gridInstance.<span class="b">setData</span>(bigData);
+<span class="c">// Render time: ~100-200ms (tùy máy)</span>
+
+<span class="c">// ComboBox với 10k items</span>
+<span class="k">const</span> bigCombo = Array.from({ length: 10000 }, (_, i) => ({
+  id: i + 1,
+  name: `Item ${i + 1}`
+}));
+comboBox.<span class="b">setDataSource</span>(bigCombo);</div>
+</div>
+</div>
+<div class="panel-demo">
+<div class="panel-demo-body">
+<div class="demo-label">Grid Performance (100,000 records)</div>
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-bottom:16px">
+<button class="action-btn" onclick="load100kRecords()">🚀 Load 100k Records</button>
+<button class="action-btn ghost" onclick="loadNormalRecords()">📋 Load Normal (40 records)</button>
+</div>
+<div class="out-box" id="grid-perf-status">—</div>
+
+<div class="demo-label" style="margin-top:20px">ComboBox Performance (10,000 items)</div>
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-bottom:16px">
+<button class="action-btn" onclick="loadComboBox10k()">🚀 Load 10k Items</button>
+<button class="action-btn ghost" onclick="loadComboBoxNormal()">📋 Load Normal (6 items)</button>
+</div>
+<div id="cb-perf-container" style="max-width:400px"></div>
+<div class="out-box" id="cb-perf-status">—</div>
+</div>
+</div>
+</div>
+<div class="panel-console">
+<div class="console-head">
+<span class="console-title">📋 Performance Log</span>
+<button class="console-clear" onclick="clearPerfLog()">🗑 Xóa</button>
+</div>
+<div class="console-body" id="perf-console"></div>
+</div>
+</section>
+
+<!-- ═══════════ APEXFORM ═══════════ -->
+<section class="section" id="apexform">
+<div class="section-id">#apexform</div>
+<div class="section-title"><span class="section-icon">📝</span>ApexForm</div>
+<div class="section-desc">Form layout đầy đủ: grouping, colCount, label modes, validation summary</div>
+
+<div class="comp-card">
+<div class="panel-manual">
+<div class="panel-manual-body open">
+<table class="manual-table">
+<tr><th>Option</th><th>Type</th><th>Default</th><th>Mô tả</th></tr>
+<tr><td>colCount</td><td>number</td><td>1</td><td>Số cột layout</td></tr>
+<tr><td>labelMode</td><td>string</td><td>'top'</td><td>top | left</td></tr>
+<tr><td>items</td><td>Array</td><td>[]</td><td>Field definitions</td></tr>
+<tr><td>formData</td><td>object</td><td>{}</td><td>Dữ liệu khởi tạo</td></tr>
+<tr><td>showValidationSummary</td><td>boolean</td><td>false</td><td>Hiện tóm tắt lỗi</td></tr>
+</table>
+<div class="manual-code"><span class="k">const</span> form = <span class="k">new</span> <span class="b">ApexForm</span>(<span class="v">'#form'</span>, {
+colCount: <span class="n">2</span>,
+labelMode: <span class="v">'top'</span>,
+items: [
+{ dataField: <span class="v">'name'</span>, label: <span class="v">'Họ tên'</span>, editorType: <span class="v">'TextBox'</span>,
+validationRules: [{ type: <span class="v">'required'</span> }] },
+{ dataField: <span class="v">'age'</span>, label: <span class="v">'Tuổi'</span>, editorType: <span class="v">'NumberBox'</span> },
+],
+formData: { name: <span class="v">'Nguyễn Văn A'</span>, age: <span class="n">30</span> }
+});
+
+form.validate(); <span class="c">// → { isValid, errors }</span>
+form.getData(); <span class="c">// → { name, age }</span></div>
+</div>
+</div>
+<div class="panel-demo">
+<div class="panel-demo-body">
+<div id="form-demo" style="min-height:200px"></div>
+</div>
+<div class="panel-actions">
+<div class="action-panel-title">Điều khiển</div>
+<div class="action-row">
+<button class="action-btn" onclick="formValidate()">Validate</button>
+<button class="action-btn ghost" onclick="formGetData()">GetData</button>
+<button class="action-btn ghost" onclick="formReset()">Reset</button>
+</div>
+</div>
+</div>
+</div>
+<div class="panel-console">
+<div class="console-head">
+<span class="console-title">📋 Form Log</span>
+<button class="console-clear" onclick="clearFormLog()">🗑 Xóa</button>
+</div>
+<div class="console-body" id="form-console"></div>
+</div>
+</section>
+
+<!-- ═══════════ TEXTBOX ═══════════ -->
+<section class="section" id="textbox">
+<div class="section-id">#textbox</div>
+<div class="section-title"><span class="section-icon">✏</span>TextBox</div>
+<div class="section-desc">Input văn bản với nhiều mode, mask, prefix/suffix, clear button, validation</div>
+
+<div class="comp-card">
+<div class="panel-manual">
+<div class="panel-manual-body open">
+<table class="manual-table">
+<tr><th>Option</th><th>Type</th><th>Default</th><th>Mô tả</th></tr>
+<tr><td>mode</td><td>string</td><td>'text'</td><td>text | password | email | tel | search</td></tr>
+<tr><td>value</td><td>string</td><td>''</td><td>Giá trị khởi tạo</td></tr>
+<tr><td>placeholder</td><td>string</td><td>''</td><td>Placeholder text</td></tr>
+<tr><td>prefix / suffix</td><td>string</td><td>null</td><td>Ký hiệu trước/sau</td></tr>
+<tr><td>mask</td><td>string</td><td>null</td><td>Mask pattern</td></tr>
+<tr><td>clearButton</td><td>boolean</td><td>true</td><td>Nút xóa</td></tr>
+<tr><td>validationRules</td><td>Array</td><td>[]</td><td>Validation rules</td></tr>
+</table>
+<div class="manual-code"><span class="k">const</span> tb = <span class="k">new</span> <span class="b">TextBox</span>(<span class="v">'#input'</span>, {
+mode: <span class="v">'text'</span>,
+placeholder: <span class="v">'Nhập họ tên...'</span>,
+prefix: <span class="v">'👤'</span>,
+clearButton: <span class="k">true</span>,
+validationRules: [{ type: <span class="v">'required'</span>, message: <span class="v">'Bắt buộc'</span> }],
+onValueChanged: e => console.log(e.value)
+});</div>
+</div>
+</div>
+<div class="panel-demo">
+<div class="panel-demo-body">
+<div class="row3">
+<div><div class="demo-label">Text với prefix</div><div id="tb-text"></div></div>
+<div><div class="demo-label">Password</div><div id="tb-pass"></div></div>
+<div><div class="demo-label">Phone mask</div><div id="tb-mask"></div></div>
+</div>
+<div class="out-box" id="tb-out">Nhập liệu để xem giá trị...</div>
+</div>
+<div class="panel-actions">
+<div class="action-panel-title">Điều khiển</div>
+<div class="action-row">
+<label class="action-check"><input type="checkbox" id="tb-disabled" onchange="tbToggle()"> disabled</label>
+<label class="action-check"><input type="checkbox" id="tb-clearBtn" checked onchange="tbToggle()"> clearButton</label>
+<div class="action-sep"></div>
+<button class="action-btn ghost" onclick="tbClear()">Reset</button>
+</div>
+</div>
+</div>
+</div>
+<div class="panel-console">
+<div class="console-head">
+<span class="console-title">📋 Value Log</span>
+<button class="console-clear" onclick="clearTbLog()">🗑 Xóa</button>
+</div>
+<div class="console-body" id="tb-console"></div>
+</div>
+</section>
+
+<!-- ═══════════ NUMBERBOX ═══════════ -->
+<section class="section" id="numberbox">
+<div class="section-id">#numberbox</div>
+<div class="section-title"><span class="section-icon">🔢</span>NumberBox</div>
+<div class="section-desc">Input số với spin buttons, format tiền tệ, min/max/step</div>
+
+<div class="comp-card">
+<div class="panel-manual">
+<div class="panel-manual-body open">
+<table class="manual-table">
+<tr><th>Option</th><th>Type</th><th>Default</th><th>Mô tả</th></tr>
+<tr><td>value</td><td>number</td><td>null</td><td>Giá trị khởi tạo</td></tr>
+<tr><td>min / max</td><td>number</td><td>null</td><td>Giới hạn min/max</td></tr>
+<tr><td>step</td><td>number</td><td>1</td><td>Bước nhảy</td></tr>
+<tr><td>showSpinButtons</td><td>boolean</td><td>true</td><td>Nút +/−</td></tr>
+<tr><td>format</td><td>object</td><td>null</td><td>{decimals, currency}</td></tr>
+</table>
+<div class="manual-code"><span class="k">new</span> <span class="b">NumberBox</span>(<span class="v">'#nb'</span>, {
+value: <span class="n">1000000</span>,
+min: <span class="n">0</span>, max: <span class="n">999999999</span>, step: <span class="n">10000</span>,
+format: { currency: <span class="v">'VND'</span>, decimals: <span class="n">0</span> },
+onValueChanged: e => console.log(e.value)
+});</div>
+</div>
+</div>
+<div class="panel-demo">
+<div class="panel-demo-body">
+<div class="row3">
+<div><div class="demo-label">Số nguyên (0–100)</div><div id="nb-int"></div></div>
+<div><div class="demo-label">Thập phân</div><div id="nb-dec"></div></div>
+<div><div class="demo-label">Format VND</div><div id="nb-vnd"></div></div>
+</div>
+<div class="out-box" id="nb-out">—</div>
+</div>
+</div>
+</div>
+<div class="panel-console">
+<div class="console-head">
+<span class="console-title">📋 Value Log</span>
+<button class="console-clear" onclick="clearNbLog()">🗑 Xóa</button>
+</div>
+<div class="console-body" id="nb-console"></div>
+</div>
+</section>
+
+<!-- ═══════════ COMBOBOX ═══════════ -->
+<section class="section" id="combobox">
+<div class="section-id">#combobox</div>
+<div class="section-title"><span class="section-icon">▾</span>ComboBox</div>
+<div class="section-desc">Dropdown select với search, single/multi-select, async data source</div>
+
+<div class="comp-card">
+<div class="panel-manual">
+<div class="panel-manual-body open">
+<table class="manual-table">
+<tr><th>Option</th><th>Type</th><th>Default</th><th>Mô tả</th></tr>
+<tr><td>dataSource</td><td>Array</td><td>[]</td><td>Dữ liệu nguồn</td></tr>
+<tr><td>valueExpr</td><td>string</td><td>'id'</td><td>Field làm value</td></tr>
+<tr><td>displayExpr</td><td>string</td><td>'name'</td><td>Field hiển thị</td></tr>
+<tr><td>multiSelect</td><td>boolean</td><td>false</td><td>Chọn nhiều</td></tr>
+<tr><td>searchEnabled</td><td>boolean</td><td>true</td><td>Bật search</td></tr>
+</table>
+<div class="manual-code"><span class="k">new</span> <span class="b">ComboBox</span>(<span class="v">'#cb'</span>, {
+dataSource: [{ id: <span class="n">1</span>, name: <span class="v">'Item A'</span> }, ...],
+valueExpr: <span class="v">'id'</span>, displayExpr: <span class="v">'name'</span>,
+multiSelect: <span class="k">true</span>,
+onSelectionChanged: e => console.log(e.values)
+});</div>
+</div>
+</div>
+<div class="panel-demo">
+<div class="panel-demo-body">
+<div class="row2">
+<div><div class="demo-label">Single select</div><div id="cb-single"></div></div>
+<div><div class="demo-label">Multi select</div><div id="cb-multi"></div></div>
+</div>
+<div class="out-box" id="cb-out">—</div>
+</div>
+</div>
+</div>
+<div class="panel-console">
+<div class="console-head">
+<span class="console-title">📋 Selection Log</span>
+<button class="console-clear" onclick="clearCbLog()">🗑 Xóa</button>
+</div>
+<div class="console-body" id="cb-console"></div>
+</div>
+</section>
+
+<!-- ═══════════ TOAST ═══════════ -->
+<section class="section" id="toast">
+<div class="section-id">#toast</div>
+<div class="section-title"><span class="section-icon">🔔</span>Toast</div>
+<div class="section-desc">Notification popup: success, error, warning, info</div>
+
+<div class="comp-card">
+<div class="panel-manual">
+<div class="panel-manual-body open">
+<div class="manual-code">Toast.show({
+message: <span class="v">'Lưu thành công!'</span>,
+type: <span class="v">'success'</span>,
+duration: <span class="n">3000</span>
+});
+
+Toast.show({
+message: <span class="v">'Lỗi kết nối'</span>,
+type: <span class="v">'error'</span>,
+duration: <span class="n">0</span>, <span class="c">// permanent</span>
+action: { label: <span class="v">'Thử lại'</span>, onClick: () => retry() }
+});</div>
+</div>
+</div>
+<div class="panel-demo">
+<div class="panel-demo-body">
+<div class="action-row" style="flex-wrap:wrap;gap:10px">
+<button class="action-btn" style="background:#16a34a" onclick="toastShow('success')">✅ Success</button>
+<button class="action-btn" style="background:#dc2626" onclick="toastShow('error')">❌ Error</button>
+<button class="action-btn" style="background:#d97706" onclick="toastShow('warning')">⚠️ Warning</button>
+<button class="action-btn" style="background:#2563eb" onclick="toastShow('info')">ℹ️ Info</button>
+</div>
+</div>
+</div>
+</div>
+<div class="panel-console">
+<div class="console-head">
+<span class="console-title">📋 Toast Log</span>
+<button class="console-clear" onclick="clearToastLog()">🗑 Xóa</button>
+</div>
+<div class="console-body" id="toast-console"></div>
+</div>
+</section>
+
+<!-- ═══════════ DATEBOX ═══════════ -->
+<section class="section" id="datebox">
+<div class="section-id">#datebox</div>
+<div class="section-title"><span class="section-icon">📅</span>DateBox</div>
+<div class="section-desc">Input ngày/giờ, hỗ trợ type: date, datetime, time</div>
+
+<div class="comp-card">
+<div class="panel-manual">
+<div class="panel-manual-body open">
+<table class="manual-table">
+<tr><th>Option</th><th>Type</th><th>Default</th><th>Mô tả</th></tr>
+<tr><td>type</td><td>string</td><td>'date'</td><td>date | datetime | time</td></tr>
+<tr><td>value</td><td>string</td><td>null</td><td>Giá trị khởi tạo (ISO)</td></tr>
+<tr><td>onValueChanged</td><td>function</td><td>null</td><td>fn({value})</td></tr>
+</table>
+<div class="manual-code"><span class="c">// Trong ApexForm items:</span>
+{ dataField: <span class="v">'ngaySinh'</span>, label: <span class="v">'Ngày sinh'</span>,
+editorType: <span class="v">'dateBox'</span>,
+editorOptions: { type: <span class="v">'date'</span>, value: <span class="v">'2000-01-01'</span> } }</div>
+</div>
+</div>
+<div class="panel-demo">
+<div class="panel-demo-body">
+<div class="row3">
+<div><div class="demo-label">Date</div><div id="db-date"></div></div>
+<div><div class="demo-label">DateTime</div><div id="db-datetime"></div></div>
+<div><div class="demo-label">Time</div><div id="db-time"></div></div>
+</div>
+<div class="out-box" id="db-out">—</div>
+</div>
+</div>
+</div>
+<div class="panel-console">
+<div class="console-head">
+<span class="console-title">📋 Value Log</span>
+<button class="console-clear" onclick="clearDbLog()">🗑 Xóa</button>
+</div>
+<div class="console-body" id="db-console"></div>
+</div>
+</section>
+
+<!-- ═══════════ TEXTAREA ═══════════ -->
+<section class="section" id="textarea">
+<div class="section-id">#textarea</div>
+<div class="section-title"><span class="section-icon">📝</span>TextArea</div>
+<div class="section-desc">Textarea tự resize, counter ký tự, validation</div>
+
+<div class="comp-card">
+<div class="panel-manual">
+<div class="panel-manual-body open">
+<table class="manual-table">
+<tr><th>Option</th><th>Type</th><th>Default</th><th>Mô tả</th></tr>
+<tr><td>value</td><td>string</td><td>''</td><td>Nội dung khởi tạo</td></tr>
+<tr><td>rows</td><td>number</td><td>3</td><td>Số hàng mặc định</td></tr>
+<tr><td>maxLength</td><td>number</td><td>null</td><td>Giới hạn ký tự</td></tr>
+<tr><td>autoResize</td><td>boolean</td><td>true</td><td>Tự co giãn</td></tr>
+</table>
+<div class="manual-code"><span class="k">new</span> <span class="b">TextArea</span>(<span class="v">'#ta'</span>, {
+value: <span class="v">''</span>,
+rows: <span class="n">3</span>,
+maxLength: <span class="n">200</span>,
+autoResize: <span class="k">true</span>,
+showCounter: <span class="k">true</span>,
+onValueChanged: e => console.log(e.value)
+});</div>
+</div>
+</div>
+<div class="panel-demo">
+<div class="panel-demo-body">
+<div class="demo-label">Mô tả (tối đa 200 ký tự)</div>
+<div id="ta-main"></div>
+<div class="out-box" id="ta-out">—</div>
+</div>
+</div>
+</div>
+<div class="panel-console">
+<div class="console-head">
+<span class="console-title">📋 Value Log</span>
+<button class="console-clear" onclick="clearTaLog()">🗑 Xóa</button>
+</div>
+<div class="console-body" id="ta-console"></div>
+</div>
+</section>
+
+<!-- ═══════════ CHECKBOX ═══════════ -->
+<section class="section" id="checkbox">
+<div class="section-id">#checkbox</div>
+<div class="section-title"><span class="section-icon">☑️</span>CheckBox / Switch</div>
+<div class="section-desc">CheckBox và Switch toggle</div>
+
+<div class="comp-card">
+<div class="panel-manual">
+<div class="panel-manual-body open">
+<div class="manual-code"><span class="c">// Trong ApexForm items:</span>
+{ dataField: <span class="v">'active'</span>, label: <span class="v">'Kích hoạt'</span>,
+editorType: <span class="v">'checkBox'</span>,
+editorOptions: { text: <span class="v">'Đang hoạt động'</span> } }
+
+{ dataField: <span class="v">'isAdmin'</span>, label: <span class="v">'Admin'</span>,
+editorType: <span class="v">'switch'</span>,
+editorOptions: { onText: <span class="v">'ON'</span>, offText: <span class="v">'OFF'</span> } }</div>
+</div>
+</div>
+<div class="panel-demo">
+<div class="panel-demo-body">
+<div class="row2">
+<div><div class="demo-label">CheckBox</div><div id="chk-box"></div></div>
+<div><div class="demo-label">Switch</div><div id="chk-switch"></div></div>
+</div>
+<div class="out-box" id="chk-out">—</div>
+</div>
+</div>
+</div>
+<div class="panel-console">
+<div class="console-head">
+<span class="console-title">📋 Value Log</span>
+<button class="console-clear" onclick="clearChkLog()">🗑 Xóa</button>
+</div>
+<div class="console-body" id="chk-console"></div>
+</div>
+</section>
+
+<!-- ═══════════ MULTISWITCH ═══════════ -->
+<section class="section" id="multiswitch">
+<div class="section-id">#multiswitch</div>
+<div class="section-title"><span class="section-icon">🎛️</span>MultiSwitch (Segmented Control)</div>
+<div class="section-desc">Chọn nhiều trạng thái (START | PAUSE | STOP) - dạng segmented control</div>
+
+<div class="comp-card">
+<div class="panel-manual">
+<div class="panel-manual-body open">
+<div class="manual-code"><span class="c">// Trong ApexForm items:</span>
+{ dataField: <span class="v">'machineStatus'</span>, label: <span class="v">'Trạng thái máy'</span>,
+editorType: <span class="v">'multiSwitch'</span>,
+editorOptions: {
+  options: [
+    { value: 'START', label: 'START', icon: '▶' },
+    { value: 'PAUSE', label: 'PAUSE', icon: '⏸' },
+    { value: 'STOP', label: 'STOP', icon: '⏹' }
+  ],
+  value: 'START'
+} }</div>
+</div>
+</div>
+<div class="panel-demo">
+<div class="panel-demo-body">
+<div class="demo-label">Trạng thái máy</div>
+<div id="ms-machine"></div>
+<div class="out-box" id="ms-out">—</div>
+</div>
+</div>
+</div>
+<div class="panel-console">
+<div class="console-head">
+<span class="console-title">📋 Value Log</span>
+<button class="console-clear" onclick="clearMsLog()">🗑 Xóa</button>
+</div>
+<div class="console-body" id="ms-console"></div>
+</div>
+</section>
+
+<!-- ═══════════ CONTEXTMENU ═══════════ -->
+<section class="section" id="contextmenu">
+<div class="section-id">#contextmenu</div>
+<div class="section-title"><span class="section-icon">🖱️</span>ContextMenu</div>
+<div class="section-desc">Right-click menu với submenu, icon, disabled items</div>
+
+<div class="comp-card">
+<div class="panel-manual">
+<div class="panel-manual-body open">
+<div class="manual-code"><span class="k">const</span> ctx = <span class="k">new</span> <span class="b">ContextMenu</span>({
+target: document.querySelector(<span class="v">'#zone'</span>),
+items: [
+{ text: <span class="v">'Sao chép'</span>, icon: <span class="v">'📋'</span>, action: () => {} },
+{ divider: <span class="n">true</span> },
+{ text: <span class="v">'Thêm'</span>, icon: <span class="v">'➕'</span>, children: [
+{ text: <span class="v">'Thêm trên'</span>, action: () => {} },
+{ text: <span class="v">'Thêm dưới'</span>, action: () => {} },
+ ]},
+],
+});</div>
+</div>
+</div>
+<div class="panel-demo">
+<div class="panel-demo-body">
+<div style="padding:30px 0;text-align:center">
+<div id="ctx-zone" style="display:inline-block;padding:30px 50px;border:2px dashed var(--border);border-radius:8px;color:var(--text3);cursor:context-menu">Right-click vào đây</div>
+</div>
+<div class="out-box" id="ctx-out">—</div>
+</div>
+</div>
+</div>
+<div class="panel-console">
+<div class="console-head">
+<span class="console-title">📋 Click Log</span>
+<button class="console-clear" onclick="clearCtxLog()">🗑 Xóa</button>
+</div>
+<div class="console-body" id="ctx-console"></div>
+</div>
+</section>
+
+<!-- ═══════════ CHARTS ═══════════ -->
+<section class="section" id="charts">
+<div class="section-id">#charts</div>
+<div class="section-title"><span class="section-icon">📊</span>Charts</div>
+<div class="section-desc">Sparkline, DonutChart, MiniBarChart - SVG charts nhỏ gọn</div>
+
+<div class="comp-card">
+<div class="panel-manual">
+<div class="panel-manual-body open">
+<table class="manual-table">
+<tr><th>Chart</th><th>Type</th><th>Mô tả</th></tr>
+<tr><td>Sparkline</td><td>line | area | bar</td><td>Mini chart inline</td></tr>
+<tr><td>DonutChart</td><td>donut</td><td>Biểu đồ tròn donut</td></tr>
+<tr><td>MiniBarChart</td><td>bar</td><td>Bar chart nhỏ</td></tr>
+</table>
+<div class="manual-code"><span class="c">// Sparkline</span>
+<span class="k">new</span> <span class="b">Sparkline</span>(<span class="v">'#spark'</span>, {
+data: [<span class="n">12</span>, <span class="n">28</span>, <span class="n">18</span>, <span class="n">35</span>, <span class="n">22</span>],
+type: <span class="v">'line'</span>,
+color: <span class="v">'#2563eb'</span>,
+width: <span class="n">120</span>, height: <span class="n">36</span>
+});
+
+<span class="c">// DonutChart</span>
+<span class="k">new</span> <span class="b">DonutChart</span>(<span class="v">'#donut'</span>, {
+data: [{label:<span class="v">'A'</span>,value:<span class="n">35</span>}, {label:<span class="v">'B'</span>,value:<span class="n">25</span>}],
+size: <span class="n">140</span>,
+showLegend: <span class="k">true</span>
+});</div>
+</div>
+</div>
+<div class="panel-demo">
+<div class="panel-demo-body">
+<div class="demo-label">Sparkline</div>
+<div id="spark-demo" style="margin-bottom:20px"></div>
+<div class="demo-label">DonutChart</div>
+<div id="donut-demo"></div>
+</div>
+</div>
+</div>
+<div class="panel-console">
+<div class="console-head">
+<span class="console-title">📋 Render Log</span>
+<button class="console-clear" onclick="clearChartLog()">🗑 Xóa</button>
+</div>
+<div class="console-body" id="chart-console"></div>
+</div>
+</section>
+
+<!-- ═══════════ BADGE ═══════════ -->
+<section class="section" id="badge">
+<div class="section-id">#badge</div>
+<div class="section-title"><span class="section-icon">🏷️</span>Badge</div>
+<div class="section-desc">Counter badge gắn lên element, hỗ trợ dot mode</div>
+
+<div class="comp-card">
+<div class="panel-manual">
+<div class="panel-manual-body open">
+<table class="manual-table">
+<tr><th>Option</th><th>Type</th><th>Default</th><th>Mô tả</th></tr>
+<tr><td>value</td><td>number</td><td>0</td><td>Số hiển thị</td></tr>
+<tr><td>max</td><td>number</td><td>99</td><td>Hiện "99+" nếu vượt</td></tr>
+<tr><td>color</td><td>string</td><td>#2563eb</td><td>Màu badge</td></tr>
+<tr><td>dot</td><td>boolean</td><td>false</td><td>Dạng chấm tròn</td></tr>
+</table>
+<div class="manual-code"><span class="k">const</span> badge = <span class="k">new</span> <span class="b">Badge</span>(<span class="v">'#btn'</span>, {
+value: <span class="n">5</span>,
+color: <span class="v">'#dc2626'</span>,
+max: <span class="n">99</span>
+});
+
+badge.setValue(<span class="n">12</span>);
+badge.setDot(<span class="k">true</span>);
+badge.setVisible(<span class="k">false</span>);</div>
+</div>
+</div>
+<div class="panel-demo">
+<div class="panel-demo-body">
+<div style="display:flex;gap:20px;align-items:center;flex-wrap:wrap">
+<button id="badge-notif" style="padding:8px 16px;border-radius:6px;background:var(--surface2);border:1px solid var(--border);color:var(--text);cursor:pointer">🔔 Thông báo</button>
+<button id="badge-mail" style="padding:8px 16px;border-radius:6px;background:var(--surface2);border:1px solid var(--border);color:var(--text);cursor:pointer">📧 Email</button>
+<button id="badge-dot" style="padding:8px 16px;border-radius:6px;background:var(--surface2);border:1px solid var(--border);color:var(--text);cursor:pointer">🟢 Online</button>
+</div>
+<div class="action-row" style="margin-top:16px">
+<button class="action-btn" onclick="badgeInc()">+1</button>
+<button class="action-btn ghost" onclick="badgeDec()">−1</button>
+<label class="action-check"><input type="checkbox" id="badge-dot-mode" onchange="badgeDotToggle()"> dot mode</label>
+</div>
+</div>
+</div>
+</div>
+<div class="panel-console">
+<div class="console-head">
+<span class="console-title">📋 Badge Log</span>
+<button class="console-clear" onclick="clearBadgeLog()">🗑 Xóa</button>
+</div>
+<div class="console-body" id="badge-console"></div>
+</div>
+</section>
+
+
+<!-- ═══════════ QUERYBUILDER ═══════════ -->
+<section class="section" id="querybuilder">
+<div class="section-id">#querybuilder</div>
+<div class="section-title"><span class="section-icon">🔍</span>QueryBuilder</div>
+<div class="section-desc">Xây dựng điều kiện lọc phức tạp kiểu DevExpress — nhóm AND/OR lồng nhau tối đa 3 cấp, undo/redo, drag-drop rules</div>
+
+<div class="comp-card">
+<div class="panel-manual">
+<div class="panel-manual-head" onclick="toggleManual(this)">
+<span class="panel-manual-title">API Reference</span>
+<button class="manual-toggle">+</button>
+</div>
+<div class="panel-manual-body">
+<table class="manual-table">
+<tr><th>Option</th><th>Type</th><th>Default</th><th>Mô tả</th></tr>
+<tr><td>fields</td><td>Array</td><td>[]</td><td>Danh sách fields: {field, label, dataType, lookup?}</td></tr>
+<tr><td>value</td><td>object</td><td>null</td><td>Filter group khởi tạo</td></tr>
+<tr><td>maxDepth</td><td>number</td><td>3</td><td>Số cấp lồng nhau tối đa</td></tr>
+<tr><td>onChange</td><td>function</td><td>null</td><td>fn(filterGroup) — gọi mỗi khi thay đổi</td></tr>
+</table>
+<div class="manual-code"><span class="k">const</span> qb = <span class="k">new</span> <span class="b">QueryBuilder</span>(<span class="v">'#container'</span>, {
+  fields: [
+    { field: <span class="v">'name'</span>,   label: <span class="v">'Họ tên'</span>,   dataType: <span class="v">'string'</span> },
+    { field: <span class="v">'salary'</span>, label: <span class="v">'Lương'</span>,    dataType: <span class="v">'number'</span> },
+    { field: <span class="v">'dept'</span>,   label: <span class="v">'Phòng ban'</span>, dataType: <span class="v">'enum'</span>,
+      lookup: [{ id: 1, name: <span class="v">'Kỹ thuật'</span> }] },
+    { field: <span class="v">'active'</span>, label: <span class="v">'Active'</span>,   dataType: <span class="v">'boolean'</span> },
+  ],
+  maxDepth: <span class="n">3</span>,
+  onChange: (filter) => console.log(filter),
+});
+
+<span class="c">// API</span>
+qb.<span class="b">getValue</span>();           <span class="c">// → { logic:'and', rules:[...] }</span>
+qb.<span class="b">setValue</span>(filterGroup); <span class="c">// set từ code</span>
+qb.<span class="b">clear</span>();              <span class="c">// xóa tất cả rules</span>
+qb.<span class="b">undo</span>();  qb.<span class="b">redo</span>();   <span class="c">// undo/redo (stack 50 bước)</span></div>
+</div>
+</div>
+<div class="panel-demo">
+<div class="panel-demo-body">
+<div id="qb-demo" style="min-height:120px"></div>
+</div>
+<div class="panel-actions">
+<div class="action-panel-title">Điều khiển</div>
+<div class="action-row">
+<button class="action-btn" onclick="qbGetValue()">📋 GetValue</button>
+<button class="action-btn ghost" onclick="qbPreset()">📂 Load preset</button>
+<button class="action-btn ghost" onclick="qbInstance?.undo()">↩ Undo</button>
+<button class="action-btn ghost" onclick="qbInstance?.redo()">↪ Redo</button>
+<button class="action-btn ghost" onclick="qbInstance?.clear()">✕ Clear</button>
+<div class="action-sep"></div>
+<span class="action-label">Max depth:</span>
+<select class="action-select" id="qb-maxdepth" onchange="rebuildQB()">
+<option value="1">1</option>
+<option value="2">2</option>
+<option value="3" selected>3</option>
+</select>
+</div>
+</div>
+<div class="panel-console">
+<div class="console-head">
+<span class="console-title">📋 Filter JSON</span>
+<button class="console-clear" onclick="document.getElementById('qb-console').innerHTML=''">🗑 Xóa</button>
+</div>
+<div class="console-body" id="qb-console" style="max-height:140px"></div>
+</div>
+</div>
+</div>
+</section>
+
+<!-- ═══════════ CONFIRM + PROGRESS ═══════════ -->
+<section class="section" id="dialogs">
+<div class="section-id">#dialogs</div>
+<div class="section-title"><span class="section-icon">💬</span>ConfirmDialog &amp; ProgressBar</div>
+<div class="section-desc">Modal dialog xác nhận/xóa/tùy chỉnh, ProgressBar với animate và color</div>
+
+<div class="comp-card">
+<div class="panel-manual">
+<div class="panel-manual-head" onclick="toggleManual(this)">
+<span class="panel-manual-title">API Reference</span>
+<button class="manual-toggle">+</button>
+</div>
+<div class="panel-manual-body">
+<div class="manual-code"><span class="c">// ConfirmDialog</span>
+<span class="k">const</span> ok = <span class="k">await</span> ConfirmDialog.<span class="b">confirm</span>(<span class="v">'Bạn chắc chưa?'</span>, <span class="v">'Xác nhận'</span>);
+<span class="k">const</span> del = <span class="k">await</span> ConfirmDialog.<span class="b">danger</span>(<span class="v">'Xóa dữ liệu?'</span>);
+<span class="k">const</span> r = <span class="k">await</span> ConfirmDialog.<span class="b">show</span>({
+  title: <span class="v">'Tùy chỉnh'</span>, message: <span class="v">'Nội dung dialog'</span>,
+  type: <span class="v">'info'</span>, okText: <span class="v">'Đồng ý'</span>, cancelText: <span class="v">'Hủy'</span>
+});
+
+<span class="c">// ProgressBar</span>
+<span class="k">const</span> pb = <span class="k">new</span> <span class="b">ProgressBar</span>(<span class="v">'#el'</span>, { value: <span class="n">60</span>, showLabel: <span class="k">true</span>, color: <span class="v">'#2563eb'</span>, height: <span class="n">10</span> });
+pb.<span class="b">setValue</span>(<span class="n">80</span>);
+pb.<span class="b">animate</span>(<span class="n">100</span>, <span class="n">1500</span>); <span class="c">// target, duration ms</span></div>
+</div>
+</div>
+<div class="panel-demo">
+<div class="panel-demo-body">
+<div class="demo-label" style="margin-bottom:10px">ConfirmDialog</div>
+<div class="action-row" style="flex-wrap:wrap;gap:8px;margin-bottom:20px">
+<button class="action-btn" onclick="dlgConfirm()">? Confirm</button>
+<button class="action-btn" style="background:#dc2626" onclick="dlgDanger()">🗑 Danger</button>
+<button class="action-btn ghost" onclick="dlgCustom()">⚙ Custom</button>
+</div>
+<div class="demo-label" style="margin-bottom:8px">ProgressBar</div>
+<div id="pb-demo" style="margin-bottom:12px"></div>
+<div class="action-row" style="flex-wrap:wrap;gap:8px">
+<button class="action-btn ghost" onclick="pbSet(0)">0%</button>
+<button class="action-btn ghost" onclick="pbSet(33)">33%</button>
+<button class="action-btn ghost" onclick="pbSet(66)">66%</button>
+<button class="action-btn" onclick="pbSet(100)">100%</button>
+<button class="action-btn ghost" onclick="pbAnimate()">▶ Animate 0→100%</button>
+</div>
+<div class="out-box" id="dlg-out" style="margin-top:12px">—</div>
+</div>
+<div class="panel-actions">
+<div class="action-panel-title">Tùy chỉnh ProgressBar</div>
+<div class="action-row">
+<span class="action-label">Màu:</span>
+<select class="action-select" id="pb-color" onchange="pbColorChange()">
+<option value="#2563eb">Blue</option>
+<option value="#16a34a">Green</option>
+<option value="#dc2626">Red</option>
+<option value="#d97706">Amber</option>
+<option value="#7c3aed">Purple</option>
+</select>
+<label class="action-check"><input type="checkbox" id="pb-label" checked onchange="pbRebuild()"> showLabel</label>
+<label class="action-check"><input type="checkbox" id="pb-striped" onchange="pbRebuild()"> striped</label>
+</div>
+</div>
+</div>
+</div>
+<div class="panel-console">
+<div class="console-head">
+<span class="console-title">📋 Dialog Log</span>
+<button class="console-clear" onclick="clearDlgLog()">🗑 Xóa</button>
+</div>
+<div class="console-body" id="dlg-console"></div>
+</div>
+</section>
+
+<!-- ═══════════ TOOLTIP ═══════════ -->
+<section class="section" id="tooltip">
+<div class="section-id">#tooltip</div>
+<div class="section-title"><span class="section-icon">💡</span>Tooltip</div>
+<div class="section-desc">Tự động từ <code>data-tip</code> attribute — hover để xem</div>
+
+<div class="comp-card">
+<div class="panel-manual">
+<div class="panel-manual-body open">
+<div class="manual-code"><span class="c">// Khởi tạo 1 lần, tự động bắt tất cả [data-tip]</span>
+Tooltip.<span class="b">init</span>();
+
+<span class="c">// Gắn vào element bằng JS</span>
+Tooltip.<span class="b">attach</span>(el, <span class="v">'Nội dung tooltip'</span>);</div>
+</div>
+</div>
+<div class="panel-demo">
+<div class="panel-demo-body">
+<div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center">
+<button style="padding:8px 16px;border-radius:6px;background:var(--surface2);border:1px solid var(--border);color:var(--text);cursor:default"
+  data-tip="Đây là tooltip từ data-tip attribute">Hover vào tôi 👆</button>
+<button style="padding:8px 16px;border-radius:6px;background:var(--accent);border:none;color:#fff;cursor:default"
+  data-tip="Tooltip trên nút màu xanh">Nút xanh 💡</button>
+<span style="padding:6px 10px;background:rgba(63,185,80,.15);border:1px solid var(--green);border-radius:6px;color:var(--green);cursor:default"
+  data-tip="Tooltip trên badge status">● Active</span>
+<button id="tooltip-dynamic" style="padding:8px 16px;border-radius:6px;background:var(--surface2);border:1px solid var(--border);color:var(--text);cursor:default">
+Tooltip động (JS attach)
+</button>
+</div>
+</div>
+</div>
+</div>
+<div class="panel-console">
+<div class="console-head">
+<span class="console-title">📋 Tooltip Log</span>
+<button class="console-clear" onclick="clearTipLog()">🗑 Xóa</button>
+</div>
+<div class="console-body" id="tip-console"></div>
+</div>
+</section>
+
+<!-- ═══════════ EXCEL EXPORTER ═══════════ -->
+<section class="section" id="excelexporter">
+<div class="section-id">#excelexporter</div>
+<div class="section-title"><span class="section-icon">📊</span>ExcelExporter</div>
+<div class="section-desc">Xuất dữ liệu sang file Excel (.xlsx) — cột tự động, định dạng tiêu đề, chọn fields</div>
+
+<div class="comp-card">
+<div class="panel-manual">
+<div class="panel-manual-head" onclick="toggleManual(this)">
+<span class="panel-manual-title">API Reference</span>
+<button class="manual-toggle">+</button>
+</div>
+<div class="panel-manual-body">
+<table class="manual-table">
+<tr><th>Option</th><th>Type</th><th>Mô tả</th></tr>
+<tr><td>data</td><td>Array</td><td>Mảng objects cần export</td></tr>
+<tr><td>columns</td><td>Array</td><td>[{field, caption, dataType}] — null = auto từ data</td></tr>
+<tr><td>fileName</td><td>string</td><td>Tên file output (không cần .xlsx)</td></tr>
+<tr><td>sheetName</td><td>string</td><td>Tên sheet trong Excel</td></tr>
+</table>
+<div class="manual-code"><span class="c">// Export toàn bộ data</span>
+ExcelExporter.<span class="b">export</span>({
+  data: myArray,
+  columns: [
+    { field: <span class="v">'name'</span>,   caption: <span class="v">'Họ tên'</span>,   dataType: <span class="v">'string'</span> },
+    { field: <span class="v">'salary'</span>, caption: <span class="v">'Lương'</span>,    dataType: <span class="v">'number'</span> },
+  ],
+  fileName: <span class="v">'danh-sach-nhan-vien'</span>,
+  sheetName: <span class="v">'Nhân viên'</span>
+});
+
+<span class="c">// Export từ ApexGrid (tích hợp sẵn qua nút toolbar)</span>
+grid.<span class="b">exportCSV</span>(); <span class="c">// hoặc bật allowExport: true</span></div>
+</div>
+</div>
+<div class="panel-demo">
+<div class="panel-demo-body">
+<div class="note info"><div class="note-icon">ℹ</div><div>ExcelExporter tích hợp sẵn trong toolbar của ApexGrid khi <code>allowExport: true</code>. Dưới đây là demo standalone.</div></div>
+<div class="action-row" style="margin-top:12px;flex-wrap:wrap;gap:8px">
+<button class="action-btn" onclick="excelExportAll()">⬇ Export tất cả (auto columns)</button>
+<button class="action-btn ghost" onclick="excelExportSelected()">⬇ Export chọn lọc fields</button>
+</div>
+<div class="out-box" id="excel-out" style="margin-top:10px">—</div>
+</div>
+</div>
+</div>
+<div class="panel-console">
+<div class="console-head">
+<span class="console-title">📋 Export Log</span>
+<button class="console-clear" onclick="clearXlsLog()">🗑 Xóa</button>
+</div>
+<div class="console-body" id="xls-console"></div>
+</div>
+</section>
+
+<!-- ═══════════ AIPARSER ═══════════ -->
+<section class="section" id="aiparser">
+<div class="section-id">#aiparser</div>
+<div class="section-title"><span class="section-icon">🤖</span>AIParser</div>
+<div class="section-desc">Chuyển ngôn ngữ tự nhiên (tiếng Việt) → FilterGroup JSON. Hỗ trợ keyword fallback không cần API key</div>
+
+<div class="comp-card">
+<div class="panel-manual">
+<div class="panel-manual-head" onclick="toggleManual(this)">
+<span class="panel-manual-title">API Reference</span>
+<button class="manual-toggle">+</button>
+</div>
+<div class="panel-manual-body">
+<div class="manual-code"><span class="c">// Keyword fallback (không cần API)</span>
+<span class="k">const</span> filter = AIParser.<span class="b">parse</span>(<span class="v">'lương trên 30 triệu và active'</span>, fields);
+<span class="c">// → { logic:'and', rules:[{field:'salary',op:'>',value:30000000}, ...] }</span>
+
+<span class="c">// Tích hợp vào QueryBuilder</span>
+<span class="k">const</span> result = <span class="k">await</span> AIParser.<span class="b">parseWithAI</span>(<span class="v">'nhân viên senior phòng kỹ thuật'</span>, {
+  fields, apiKey: <span class="v">'sk-...'</span>  <span class="c">// optional — bỏ qua để dùng keyword</span>
+});
+qb.<span class="b">setValue</span>(result.filterGroup);</div>
+</div>
+</div>
+<div class="panel-demo">
+<div class="panel-demo-body">
+<div class="demo-label" style="margin-bottom:6px">Nhập câu lọc tự nhiên (tiếng Việt)</div>
+<div style="display:flex;gap:8px;margin-bottom:12px">
+<input type="text" id="ai-input"
+  placeholder="Ví dụ: lương trên 30 triệu và phòng kỹ thuật"
+  style="flex:1;padding:8px 12px;border-radius:6px;border:1px solid var(--border);
+         background:var(--bg);color:var(--text);font-family:var(--font);font-size:13px">
+<button class="action-btn" onclick="aiParse()">🔍 Parse</button>
+</div>
+<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px">
+<button class="action-btn ghost" style="font-size:11px" onclick="aiSetExample(this)">lương trên 30 triệu</button>
+<button class="action-btn ghost" style="font-size:11px" onclick="aiSetExample(this)">phòng kỹ thuật và active</button>
+<button class="action-btn ghost" style="font-size:11px" onclick="aiSetExample(this)">không phải HR và lương từ 20 triệu</button>
+<button class="action-btn ghost" style="font-size:11px" onclick="aiSetExample(this)">điểm lớn hơn hoặc bằng 80</button>
+</div>
+<div class="out-box" id="ai-out" style="min-height:60px;white-space:pre-wrap">—</div>
+</div>
+</div>
+</div>
+<div class="panel-console">
+<div class="console-head">
+<span class="console-title">📋 Parse Log</span>
+<button class="console-clear" onclick="clearAiLog()">🗑 Xóa</button>
+</div>
+<div class="console-body" id="ai-console"></div>
+</div>
+</section>
+
+<!-- ═══════════ MINIBARCHART ═══════════ -->
+<section class="section" id="minibarchart">
+<div class="section-id">#minibarchart</div>
+<div class="section-title"><span class="section-icon">📊</span>MiniBarChart</div>
+<div class="section-desc">Bar chart nhỏ gọn — dùng inline trong card hoặc standalone, SVG thuần</div>
+
+<div class="comp-card">
+<div class="panel-manual">
+<div class="panel-manual-body open">
+<div class="manual-code"><span class="k">new</span> <span class="b">MiniBarChart</span>(<span class="v">'#el'</span>, {
+  data: [
+    { label: <span class="v">'Q1'</span>, value: <span class="n">85</span> }, { label: <span class="v">'Q2'</span>, value: <span class="n">120</span> },
+    { label: <span class="v">'Q3'</span>, value: <span class="n">95</span> },  { label: <span class="v">'Q4'</span>, value: <span class="n">140</span> },
+  ],
+  height: <span class="n">120</span>, color: <span class="v">'#2563eb'</span>,
+  showLabels: <span class="k">true</span>, showValues: <span class="k">true</span>
+});</div>
+</div>
+</div>
+<div class="panel-demo">
+<div class="panel-demo-body">
+<div id="mbc-demo"></div>
+</div>
+<div class="panel-actions">
+<div class="action-panel-title">Tùy chỉnh</div>
+<div class="action-row">
+<label class="action-check"><input type="checkbox" id="mbc-labels" checked onchange="rebuildMBC()"> showLabels</label>
+<label class="action-check"><input type="checkbox" id="mbc-values" checked onchange="rebuildMBC()"> showValues</label>
+<span class="action-label">Màu:</span>
+<select class="action-select" id="mbc-color" onchange="rebuildMBC()">
+<option value="#2563eb">Blue</option>
+<option value="#16a34a">Green</option>
+<option value="#7c3aed">Purple</option>
+<option value="#d97706">Amber</option>
+<option value="#dc2626">Red</option>
+</select>
+<button class="action-btn ghost" onclick="mbcRandomize()">🔀 Randomize</button>
+</div>
+</div>
+</div>
+</div>
+<div class="panel-console">
+<div class="console-head">
+<span class="console-title">📋 Render Log</span>
+<button class="console-clear" onclick="clearMbcLog()">🗑 Xóa</button>
+</div>
+<div class="console-body" id="mbc-console"></div>
+</div>
+</section>
+
+</main>
+
+<!-- ═══════════ SCRIPTS ═══════════ -->
+<script src="apexgrid-v2.bundle.js"></script>
+<script>
+'use strict';
+
+// ── Destructure all exports ──────────────────────────
+const {
+TextBox, NumberBox, ComboBox,
+ApexGrid, ApexForm,
+QueryBuilder, ContextMenu,
+Toast, ConfirmDialog, ProgressBar,
+DataSource, TypeSystem, ValidationEngine, StateManager,
+Sparkline, DonutChart, MiniBarChart,
+Badge, Tooltip,
+} = window.ApexGridV2 ?? {};
+
+// ── Sidebar scroll spy ────────────────────────────────
+const navItems = document.querySelectorAll('.nav-item[data-target]');
+const sections = document.querySelectorAll('.section[id]');
+
+function updateNav() {
+let cur = '';
+sections.forEach(s => {
+if (window.scrollY + 80 >= s.offsetTop) cur = s.id;
+});
+navItems.forEach(a => a.classList.toggle('active', a.dataset.target === cur));
+}
+window.addEventListener('scroll', updateNav, { passive: true });
+
+// ── Manual toggle ─────────────────────────────────────
+function toggleManual(head) {
+const body = head.nextElementSibling;
+const btn = head.querySelector('.manual-toggle');
+const open = body.classList.toggle('open');
+btn.textContent = open ? '−' : '+';
+}
+
+// ── Theme toggle ──────────────────────────────────────
+const themeToggle = document.getElementById('themeToggle');
+themeToggle.addEventListener('click', () => {
+const html = document.documentElement;
+const isDark = html.getAttribute('data-theme') === 'dark';
+html.setAttribute('data-theme', isDark ? 'light' : 'dark');
+themeToggle.textContent = isDark ? '☀️ Light' : '🌙 Dark';
+});
+
+// ═══════════════════════════════════════════════════════
+// DATASOURCE DEMO
+// ═══════════════════════════════════════════════════════
+const DS_DATA = Array.from({ length: 50 }, (_, i) => ({
+id: i + 1,
+name: `${['Nguyễn Văn A','Trần Thị B','Lê Minh C','Phạm Quốc D','Hoàng Thị E'][i % 5]}${i >= 5 ? i+1 : ''}`,
+dept: ['Kỹ thuật','Kinh doanh','Kế toán','IT','HR'][i % 5],
+salary: 8000000 + (i * 300000),
+}));
+
+function dsLoadAll() {
+const ds = new DataSource({ data: DS_DATA, key: 'id' });
+dsLog('load', '{ take: 10 }');
+ds.load({ take: 10 }).then(({ data, totalCount }) => {
+document.getElementById('ds-result').textContent = `Load ${data.length}/${totalCount} records\n${JSON.stringify(data.slice(0, 3), null, 2)}...`;
+dsLog('loaded', `${data.length}/${totalCount} records`);
+});
+}
+
+function dsLoadFilter() {
+const ds = new DataSource({ data: DS_DATA, key: 'id' });
+dsLog('load', "filter: salary >= 40000000");
+ds.load({
+filter: [{ field: 'salary', op: '>=', value: 40000000 }],
+take: 10
+}).then(({ data, totalCount }) => {
+document.getElementById('ds-result').textContent = `Filter salary >= 40M: ${data.length}/${totalCount} records\n${JSON.stringify(data.slice(0, 3), null, 2)}...`;
+dsLog('filtered', `${data.length}/${totalCount} records`);
+});
+}
+
+// ═══════════════════════════════════════════════════════
+// TYPESYSTEM DEMO
+// ═══════════════════════════════════════════════════════
+function tsRun(kind) {
+  let result, label;
+  switch (kind) {
+    case '>=':
+      result = TypeSystem.compare(50000000, '>=', 40000000);
+      label = "50000000 >= 40000000";
+      break;
+    case 'contains':
+      result = TypeSystem.compare('Nguyen Van An', 'contains', 'an');
+      label = "'Nguyen Van An' contains 'an'";
+      break;
+    case 'between':
+      result = TypeSystem.compare(50, 'between', [40, 60]);
+      label = "50 between [40, 60]";
+      break;
+    case 'startsWith':
+      result = TypeSystem.compare('Apex', 'startsWith', 'Ap');
+      label = "'Apex' startsWith 'Ap'";
+      break;
+  }
+  tsLog(label, result);
+}
+
+// ═══════════════════════════════════════════════════════
+// VALIDATION DEMO
+// ═══════════════════════════════════════════════════════
+function valRun() {
+  const value = document.getElementById('val-input').value;
+  const rules = [
+    { type: 'required', message: 'Bắt buộc nhập' },
+    { type: 'email', message: 'Email không hợp lệ' },
+  ];
+  const result = ValidationEngine.validate(value, rules);
+  valLog(`validate("${value}")`, result.isValid ? 'isValid=true' : 'isValid=false, errors=' + JSON.stringify(result.errors));
+}
+
+// ═══════════════════════════════════════════════════════
+// STATEMANAGER DEMO
+// ═══════════════════════════════════════════════════════
+const STATE_KEY = 'apexlib_demo_state';
+function stateSave() {
+  const state = {
+    sort: [{ field: 'name', dir: 'asc' }],
+    pageSize: 20, page: 1,
+    columnWidths: { name: 200, salary: 150 },
+    savedAt: new Date().toISOString(),
+  };
+  StateManager.save(STATE_KEY, state);
+  stateLog('save', JSON.stringify(state));
+}
+function stateLoad() {
+  const saved = StateManager.load(STATE_KEY);
+  stateLog('load', saved ? JSON.stringify(saved) : '(empty — chưa lưu state nào)');
+}
+function stateRemove() {
+  StateManager.remove(STATE_KEY);
+  stateLog('remove', STATE_KEY);
+}
+
+// ═══════════════════════════════════════════════════════
+// GRID DEMO
+// ═══════════════════════════════════════════════════════
+let gridInstance;
+const GRID_DATA = Array.from({ length: 40 }, (_, i) => ({
+id: i + 1,
+name: `${['Nguyễn Văn A','Trần Thị B','Lê Minh C','Phạm Quốc D','Hoàng Thị E'][i % 5]}${i >= 5 ? i+1 : ''}`,
+dept: ['Kỹ thuật','Kinh doanh','Kế toán','IT','HR'][i % 5],
+salary: 8000000 + (i * 300000),
+active: i % 3 !== 0,
+joinDate: `202${(i % 4) + 1}-${String((i % 12) + 1).padStart(2,'0')}-01`,
+}));
+
+function initGrid() {
+gridInstance = new ApexGrid('#grid-main', {
+dataSource: [...GRID_DATA],
+keyField: 'id',
+columns: [
+{ field: 'id', caption: 'ID', dataType: 'number', width: 55 },
+{ field: 'name', caption: 'Họ tên', dataType: 'string' },
+{ field: 'dept', caption: 'Phòng ban', dataType: 'string' },
+{ field: 'salary', caption: 'Lương', dataType: 'number', width: 130 },
+{ field: 'active', caption: 'Hoạt động', dataType: 'boolean', width: 90 },
+{ field: 'joinDate', caption: 'Ngày vào', dataType: 'date', width: 110 },
+ ],
+allowEditing: true, allowAdding: true, allowDeleting: true,
+allowSorting: true, allowFiltering: true, allowSearch: true,
+allowExport: true,
+pageSize: 10,
+height: '380px',
+// Grid event logging
+onRowSaved: e => { gridLog('onRowSaved', e.data?.name || '—'); Toast?.show({ message: `Đã lưu: ${e.data?.name ?? '—'}`, type: 'success', duration: 2000 }); },
+onRowAdded: e => { gridLog('onRowAdded', e.data?.name || '—'); Toast?.show({ message: `Đã thêm: ${e.data?.name ?? '—'}`, type: 'success', duration: 2000 }); },
+onRowDeleted: e => { gridLog('onRowDeleted', e.key || '—'); Toast?.show({ message: `Đã xóa ID: ${e.key}`, type: 'success', duration: 2000 }); },
+onSortChanged: e => { gridLog('onSortChanged', JSON.stringify(e)); },
+onFilterChanged: e => { gridLog('onFilterChanged', JSON.stringify(e)); },
+onSelectionChanged: e => { gridLog('onSelectionChanged', e.selectedKeys?.size || 0); },
+onPageChanged: e => { gridLog('onPageChanged', `page ${e.page}`); },
+onCellClick: e => { gridLog('onCellClick', `${e.field}:${e.rowKey}`); },
+onRowClick: e => { gridLog('onRowClick', e.key); },
+});
+}
+
+// ═══════════════════════════════════════════════════════
+// GRID CONSOLE LOG
+// ═══════════════════════════════════════════════════════
+// ═══════════════════════════════════════════════════════
+// GENERIC CONSOLE LOG FACTORY — dùng chung cho mọi component
+// ═══════════════════════════════════════════════════════
+function mkLog(consoleId) {
+  return function(event, value) {
+    const consoleEl = document.getElementById(consoleId);
+    if (!consoleEl) return;
+    const time = new Date().toLocaleTimeString('vi-VN', { hour12: false });
+    const entry = document.createElement('div');
+    entry.className = 'console-entry';
+    let displayValue;
+    if (typeof value === 'boolean') displayValue = value ? '✅' : '❌';
+    else if (typeof value === 'object' && value !== null) displayValue = JSON.stringify(value);
+    else displayValue = String(value);
+    entry.innerHTML = `<span class="console-time">[${time}]</span><span class="console-sep">›</span><span class="console-event">${event}</span><span class="console-sep">=</span><span class="console-value">${displayValue}</span>`;
+    consoleEl.appendChild(entry);
+    consoleEl.scrollTop = consoleEl.scrollHeight;
+    // cap at 50 entries to avoid unbounded growth
+    while (consoleEl.children.length > 50) consoleEl.removeChild(consoleEl.firstChild);
+  };
+}
+function mkClear(consoleId) {
+  return function() {
+    const el = document.getElementById(consoleId);
+    if (el) el.innerHTML = '';
+  };
+}
+
+// Per-component loggers
+const gridLog       = mkLog('grid-console');
+const clearGridLog  = mkClear('grid-console');
+const dsLog         = mkLog('ds-console');
+const clearDsLog    = mkClear('ds-console');
+const tsLog         = mkLog('ts-console');
+const clearTsLog    = mkClear('ts-console');
+const valLog        = mkLog('val-console');
+const clearValLog   = mkClear('val-console');
+const stateLog      = mkLog('state-console');
+const clearStateLog = mkClear('state-console');
+const formLog        = mkLog('form-console');
+const clearFormLog   = mkClear('form-console');
+const tbLog2         = mkLog('tb-console');
+const clearTbLog     = mkClear('tb-console');
+const nbLog2         = mkLog('nb-console');
+const clearNbLog     = mkClear('nb-console');
+const cbLog          = mkLog('cb-console');
+const clearCbLog     = mkClear('cb-console');
+const toastLog       = mkLog('toast-console');
+const clearToastLog  = mkClear('toast-console');
+const dbLog          = mkLog('db-console');
+const clearDbLog     = mkClear('db-console');
+const taLog2         = mkLog('ta-console');
+const clearTaLog     = mkClear('ta-console');
+const chkLog         = mkLog('chk-console');
+const clearChkLog    = mkClear('chk-console');
+const msLog          = mkLog('ms-console');
+const clearMsLog     = mkClear('ms-console');
+const ctxLog2        = mkLog('ctx-console');
+const clearCtxLog    = mkClear('ctx-console');
+const chartLog       = mkLog('chart-console');
+const clearChartLog  = mkClear('chart-console');
+const badgeLog       = mkLog('badge-console');
+const clearBadgeLog  = mkClear('badge-console');
+const qbLog2         = mkLog('qb-console');
+const clearQbLog     = mkClear('qb-console');
+const dlgLog         = mkLog('dlg-console');
+const clearDlgLog    = mkClear('dlg-console');
+const tipLog         = mkLog('tip-console');
+const clearTipLog    = mkClear('tip-console');
+const xlsLog         = mkLog('xls-console');
+const clearXlsLog    = mkClear('xls-console');
+const aiLog          = mkLog('ai-console');
+const clearAiLog     = mkClear('ai-console');
+const mbcLog         = mkLog('mbc-console');
+const clearMbcLog    = mkClear('mbc-console');
+const perfLog        = mkLog('perf-console');
+const clearPerfLog   = mkClear('perf-console');
+
+function gridToggle() {
+const frozen = document.getElementById('g-frozen').checked;
+const pageSizeVal = parseInt(document.getElementById('g-pagesize').value);
+const opts = {
+allowEditing: document.getElementById('g-editing').checked,
+allowAdding: document.getElementById('g-adding').checked,
+allowDeleting: document.getElementById('g-deleting').checked,
+allowSorting: document.getElementById('g-sorting').checked,
+allowMultiSort: document.getElementById('g-multisort').checked,
+allowFiltering: document.getElementById('g-filtering').checked,
+allowSearch: document.getElementById('g-search').checked,
+allowSelection: document.getElementById('g-selection').checked,
+allowSelectedDeleting: document.getElementById('g-bulkdelete').checked,
+allowExport: document.getElementById('g-export').checked,
+allowColumnChooser: document.getElementById('g-chooser').checked,
+importClipboard: document.getElementById('g-import').checked,
+sendOnlyChangedFields: document.getElementById('g-changed').checked,
+showRowNumbers: document.getElementById('g-rownum').checked,
+allowColumnResize: document.getElementById('g-resize').checked,
+allowColumnReorder: document.getElementById('g-reorder').checked,
+allowFilterPopup: document.getElementById('g-filterpopup') ? document.getElementById('g-filterpopup').checked : true,
+rowAlternate: document.getElementById('g-alternate') ? document.getElementById('g-alternate').checked : true,
+freezeRowNumbers: document.getElementById('g-freezerownum') ? document.getElementById('g-freezerownum').checked : true,
+density: document.getElementById('g-density').value,
+editType: document.getElementById('g-edittype').value,
+editMode: document.getElementById('g-editmode').value,
+pageSize: pageSizeVal === 0 ? 99999 : pageSizeVal,
+};
+gridInstance?.destroy?.();
+document.getElementById('grid-main').innerHTML = '';
+
+// Build columns với frozen column nếu được bật
+const columns = [
+{ field: 'id', caption: 'ID', dataType: 'number', width: 55 },
+{ field: 'name', caption: 'Họ tên', dataType: 'string' },
+{ field: 'dept', caption: 'Phòng ban', dataType: 'string' },
+{ field: 'salary', caption: 'Lương', dataType: 'number', width: 130 },
+{ field: 'active', caption: 'Hoạt động', dataType: 'boolean', width: 90 },
+{ field: 'joinDate', caption: 'Ngày vào', dataType: 'date', width: 110 },
+ ];
+
+if (frozen) {
+columns[0].frozen = true; // ID column frozen
+columns[1].frozen = true; // Name column frozen
+}
+
+gridInstance = new ApexGrid('#grid-main', {
+dataSource: [...GRID_DATA],
+keyField: 'id',
+columns: columns,
+...opts,
+height: '380px',
+onRowSaved: e => Toast?.show({ message: `Đã lưu: ${e.data?.name ?? '—'}`, type: 'success', duration: 2000 }),
+});
+}
+
+// ═══════════════════════════════════════════════════════
+// FORM DEMO
+// ═══════════════════════════════════════════════════════
+let formInstance;
+
+function initForm() {
+formInstance = new ApexForm('#form-demo', {
+colCount: 2, labelMode: 'top',
+formData: { name: 'Nguyễn Văn An', age: 28 },
+items: [
+{ dataField: 'name', label: 'Họ và tên', editorType: 'textBox',
+validationRules: [{ type: 'required', message: 'Bắt buộc' }] },
+{ dataField: 'age', label: 'Tuổi', editorType: 'numberBox',
+editorOptions: { min: 18, max: 65 } },
+],
+});
+}
+
+function formValidate() {
+const r = formInstance?.validate?.();
+formLog('validate', r?.isValid ? 'isValid=true' : 'isValid=false, errors=' + JSON.stringify(r?.errors));
+alert(r?.isValid ? '✅ Hợp lệ' : '❌ ' + JSON.stringify(r?.errors));
+}
+
+function formGetData() {
+const d = formInstance?.getData?.();
+formLog('getData', JSON.stringify(d));
+document.getElementById('form-demo').querySelector('.out-box')?.remove();
+const out = document.createElement('div');
+out.className = 'out-box';
+out.textContent = JSON.stringify(d, null, 2);
+document.getElementById('form-demo').appendChild(out);
+}
+
+function formReset() {
+formInstance?.reset?.();
+formLog('reset', 'form reset to initial formData');
+}
+
+// ═══════════════════════════════════════════════════════
+// TEXTBOX DEMO
+// ═══════════════════════════════════════════════════════
+let tbText, tbPass, tbMask;
+
+function initTextBox() {
+tbText = new TextBox('#tb-text', {
+placeholder: 'Họ tên đầy đủ...',
+prefix: '👤',
+clearButton: true,
+onValueChanged: e => tbLog('text', e.value),
+});
+tbPass = new TextBox('#tb-pass', {
+mode: 'password',
+placeholder: 'Mật khẩu...',
+onValueChanged: e => tbLog('password', '●'.repeat((e.value||'').length)),
+});
+tbMask = new TextBox('#tb-mask', {
+placeholder: '090-000-0000',
+mask: '000-000-0000',
+suffix: '📞',
+onValueChanged: e => tbLog('phone', e.value),
+});
+}
+
+function tbLog(label, val) {
+document.getElementById('tb-out').textContent = `${label}: ${val}`;
+tbLog2(label, val);
+}
+
+function tbToggle() {
+const dis = document.getElementById('tb-disabled').checked;
+const clr = document.getElementById('tb-clearBtn').checked;
+[tbText, tbPass, tbMask].forEach(t => { t.setDisabled(dis); });
+tbLog2('toggle', `disabled=${dis}, clearButton=${clr}`);
+}
+
+function tbClear() { [tbText, tbPass, tbMask].forEach(t => t.reset()); tbLog2('reset', 'all textboxes cleared'); }
+
+// ═══════════════════════════════════════════════════════
+// NUMBERBOX DEMO
+// ═══════════════════════════════════════════════════════
+let nbInt, nbDec, nbVnd;
+
+function initNumberBox() {
+nbInt = new NumberBox('#nb-int', {
+value: 42, min: 0, max: 100, step: 1,
+onValueChanged: e => nbLog('integer', e.value),
+});
+nbDec = new NumberBox('#nb-dec', {
+value: 3.14, step: 0.1,
+format: { decimals: 2 },
+onValueChanged: e => nbLog('decimal', e.value),
+});
+nbVnd = new NumberBox('#nb-vnd', {
+value: 1500000, step: 50000, min: 0,
+format: { currency: 'VND', decimals: 0 },
+onValueChanged: e => nbLog('VND', e.value),
+});
+}
+
+function nbLog(label, val) {
+document.getElementById('nb-out').textContent = `${label}: ${val}`;
+nbLog2(label, val);
+}
+
+// ═══════════════════════════════════════════════════════
+// COMBOBOX DEMO
+// ═══════════════════════════════════════════════════════
+const CB_DATA = [
+{ id: 1, name: '🇻🇳 Hà Nội' }, { id: 2, name: '🇻🇳 TP.HCM' },
+{ id: 3, name: '🇻🇳 Đà Nẵng' }, { id: 4, name: '🇯🇵 Tokyo' },
+{ id: 5, name: '🇸🇬 Singapore' }, { id: 6, name: '🇺🇸 New York' },
+];
+let cbSingle, cbMulti;
+
+function initComboBox() {
+cbSingle = new ComboBox('#cb-single', {
+dataSource: CB_DATA,
+valueExpr: 'id', displayExpr: 'name',
+searchEnabled: true, showClearButton: true,
+onValueChanged: e => {
+const item = CB_DATA.find(d => d.id === e.value);
+document.getElementById('cb-out').textContent = `single: ${item?.name ?? '(none)'}`;
+cbLog('single', item?.name ?? '(none)');
+},
+});
+cbMulti = new ComboBox('#cb-multi', {
+dataSource: CB_DATA,
+valueExpr: 'id', displayExpr: 'name',
+multiSelect: true, showClearButton: true,
+onSelectionChanged: e => {
+const names = (e.values||[]).map(v => CB_DATA.find(d => d.id === v)?.name).join(', ');
+document.getElementById('cb-out').textContent = `multi (${(e.values||[]).length}): ${names || '(none)'}`;
+cbLog('multi', `(${(e.values||[]).length}) ${names || '(none)'}`);
+},
+});
+}
+
+// ═══════════════════════════════════════════════════════
+// TOAST DEMO
+// ═══════════════════════════════════════════════════════
+const TOAST_MSGS = {
+success: 'Lưu dữ liệu thành công!',
+error: 'Kết nối thất bại. Kiểm tra lại mạng.',
+warning: 'Bộ nhớ sắp đầy (90%).',
+info: 'Phiên đăng nhập sẽ hết hạn sau 5 phút.',
+};
+
+function toastShow(type) {
+Toast?.show({ message: TOAST_MSGS[type], type, duration: 3000 });
+toastLog(type, TOAST_MSGS[type]);
+}
+
+// ═══════════════════════════════════════════════════════
+// DATEBOX DEMO (via ApexForm)
+// ═══════════════════════════════════════════════════════
+let dbForm;
+function initDateBox() {
+// Date với checkbox toggle date/datetime
+dbForm = new ApexForm('#db-date', {
+items: [{ 
+  dataField: 'd', 
+  label: '', 
+  editorType: 'date', 
+  editorOptions: { 
+    type: 'date', 
+    value: '2025-06-01', 
+    showDateTimeToggle: true,  // Hiển thị checkbox chọn date/datetime
+    dateTimeToggleLabel: 'Bao gồm giờ',
+    onValueChanged: e => { 
+      document.getElementById('db-out').textContent = 'date: ' + e.value + (e.includeTime ? ' (datetime)' : ''); 
+      dbLog('date', e.value, e.includeTime); 
+    } 
+  } 
+}],
+colCount: 1, 
+labelMode: 'top',
+});
+
+// DateTime cố định (không cần toggle)
+new ApexForm('#db-datetime', {
+items: [{ 
+  dataField: 'dt', 
+  label: '', 
+  editorType: 'datetime', 
+  editorOptions: { 
+    value: '2025-06-01T14:30',
+    onValueChanged: e => { 
+      document.getElementById('db-out').textContent = 'datetime: ' + e.value; 
+      dbLog('datetime', e.value); 
+    } 
+  } 
+}],
+colCount: 1, 
+labelMode: 'top',
+});
+
+// Time chỉ chọn giờ
+new ApexForm('#db-time', {
+items: [{ 
+  dataField: 't', 
+  label: '', 
+  editorType: 'time', 
+  editorOptions: { 
+    value: '08:30',
+    onValueChanged: e => { 
+      document.getElementById('db-out').textContent = 'time: ' + e.value; 
+      dbLog('time', e.value); 
+    } 
+  } 
+}],
+colCount: 1, 
+labelMode: 'top',
+});
+}
+
+// ═══════════════════════════════════════════════════════
+// TEXTAREA DEMO (via ApexForm)
+// ═══════════════════════════════════════════════════════
+let taForm;
+function initTextArea() {
+taForm = new ApexForm('#ta-main', {
+items: [{
+dataField: 'desc', label: '',
+editorType: 'textArea',
+editorOptions: {
+rows: 3, maxLength: 200, autoResize: true, showCounter: true,
+placeholder: 'Nhập mô tả...',
+onValueChanged: e => { document.getElementById('ta-out').textContent = `${(e.value||'').length}/200 ký tự`; taLog2('length', `${(e.value||'').length}/200`); },
+},
+}],
+colCount: 1, labelMode: 'top',
+});
+}
+
+// ═══════════════════════════════════════════════════════
+// CHECKBOX DEMO (via ApexForm)
+// ═══════════════════════════════════════════════════════
+let chkBoxForm, chkSwitchForm;
+function initCheckBox() {
+chkBoxForm = new ApexForm('#chk-box', {
+items: [{ dataField: 'active', label: '', editorType: 'checkBox',
+editorOptions: { text: 'Kích hoạt', value: true,
+onValueChanged: e => { document.getElementById('chk-out').textContent = 'checkBox: ' + e.value; chkLog('checkBox', e.value); } } }],
+colCount: 1, labelMode: 'top',
+});
+chkSwitchForm = new ApexForm('#chk-switch', {
+items: [{ dataField: 'admin', label: '', editorType: 'switch',
+editorOptions: { onText: 'ON', offText: 'OFF', value: false,
+onValueChanged: e => { document.getElementById('chk-out').textContent = 'switch: ' + e.value; chkLog('switch', e.value); } } }],
+colCount: 1, labelMode: 'top',
+});
+}
+
+// ═══════════════════════════════════════════════════════
+// MULTISWITCH DEMO (via ApexForm)
+// ═══════════════════════════════════════════════════════
+let msForm;
+function initMultiSwitch() {
+msForm = new ApexForm('#ms-machine', {
+items: [{ dataField: 'machineStatus', label: '', editorType: 'multiSwitch',
+editorOptions: { 
+  options: [
+    { value: 'START', label: 'START', icon: '▶' },
+    { value: 'PAUSE', label: 'PAUSE', icon: '⏸' },
+    { value: 'STOP', label: 'STOP', icon: '⏹' }
+  ],
+  value: 'START',
+  onValueChanged: e => { 
+    document.getElementById('ms-out').textContent = 'machineStatus: ' + e.value; 
+    msLog('multiSwitch', e.value); 
+  } 
+} }],
+colCount: 1, labelMode: 'top',
+});
+}
+
+// ═══════════════════════════════════════════════════════
+// CONTEXTMENU DEMO
+// ═══════════════════════════════════════════════════════
+let ctxInstance;
+function initContextMenu() {
+ctxInstance = new ContextMenu({
+target: document.getElementById('ctx-zone'),
+items: [
+{ text: '📋 Sao chép', action: () => ctxLog('Sao chép') },
+{ text: '✂️ Cắt', action: () => ctxLog('Cắt') },
+{ divider: true },
+{ text: '➕ Thêm mới', children: [
+{ text: '⬆️ Thêm trên', action: () => ctxLog('Thêm trên') },
+{ text: '⬇️ Thêm dưới', action: () => ctxLog('Thêm dưới') },
+ ]},
+{ text: '🗑 Xóa', action: () => ctxLog('Xóa') },
+],
+width: 180,
+});
+}
+function ctxLog(msg) {
+document.getElementById('ctx-out').textContent = `Đã chọn: "${msg}"`;
+ctxLog2('click', msg);
+}
+
+// ═══════════════════════════════════════════════════════
+// CHARTS DEMO
+// ═══════════════════════════════════════════════════════
+function initCharts() {
+// Sparkline
+const sparkData = [12, 28, 18, 35, 22, 44, 30, 52, 41, 60, 38, 55];
+new Sparkline('#spark-demo', {
+data: sparkData,
+type: 'line',
+color: '#2563eb',
+width: 200,
+height: 40,
+showDots: true,
+});
+chartLog('Sparkline', `${sparkData.length} points, type=line`);
+
+// DonutChart
+const donutData = [
+{ label: 'Kỹ thuật', value: 35, color: '#2563eb' },
+{ label: 'IT', value: 25, color: '#7c3aed' },
+{ label: 'Kinh doanh', value: 20, color: '#0891b2' },
+{ label: 'Kế toán', value: 12, color: '#16a34a' },
+{ label: 'HR', value: 8, color: '#d97706' },
+ ];
+new DonutChart('#donut-demo', {
+data: donutData,
+size: 150,
+thickness: 28,
+showLegend: true,
+centerText: '100',
+centerSub: 'nhân viên',
+});
+chartLog('DonutChart', `${donutData.length} segments`);
+}
+
+// ═══════════════════════════════════════════════════════
+// BADGE DEMO
+// ═══════════════════════════════════════════════════════
+let badgeNotif, badgeMail, badgeDot;
+let badgeCount = 5;
+
+function initBadge() {
+badgeNotif = new Badge('#badge-notif', { value: 3, color: '#dc2626' });
+badgeMail = new Badge('#badge-mail', { value: 12, color: '#2563eb' });
+badgeDot = new Badge('#badge-dot', { value: 1, dot: true, color: '#16a34a' });
+}
+
+function badgeInc() {
+badgeCount++;
+badgeNotif?.setValue(badgeCount);
+badgeLog('setValue', badgeCount);
+}
+
+function badgeDec() {
+badgeCount = Math.max(0, badgeCount - 1);
+badgeNotif?.setValue(badgeCount);
+badgeLog('setValue', badgeCount);
+}
+
+function badgeDotToggle() {
+const dot = document.getElementById('badge-dot-mode').checked;
+badgeNotif?.setDot(dot);
+badgeLog('setDot', dot);
+}
+
+// ═══════════════════════════════════════════════════════
+// INIT ALL
+// ═══════════════════════════════════════════════════════
+document.addEventListener('DOMContentLoaded', () => {
+try { dsLoadAll(); } catch(e) { console.warn('DataSource init:', e); }
+try { initTextBox(); } catch(e) { console.warn('TextBox init:', e); }
+try { initNumberBox(); } catch(e) { console.warn('NumberBox init:', e); }
+try { initComboBox(); } catch(e) { console.warn('ComboBox init:', e); }
+try { initDateBox(); } catch(e) { console.warn('DateBox init:', e); }
+try { initTextArea(); } catch(e) { console.warn('TextArea init:', e); }
+try { initCheckBox(); } catch(e) { console.warn('CheckBox init:', e); }
+try { initMultiSwitch(); } catch(e) { console.warn('MultiSwitch init:', e); }
+try { initGrid(); } catch(e) { console.warn('ApexGrid init:', e); }
+try { initForm(); } catch(e) { console.warn('ApexForm init:', e); }
+try { initContextMenu(); } catch(e) { console.warn('ContextMenu init:', e); }
+try { initCharts(); } catch(e) { console.warn('Charts init:', e); }
+try { initBadge(); } catch(e) { console.warn('Badge init:', e); }
+try { initQueryBuilder(); } catch(e) { console.warn('QueryBuilder init:', e); }
+try { initProgressBar(); } catch(e) { console.warn('ProgressBar init:', e); }
+try { initTooltip(); } catch(e) { console.warn('Tooltip init:', e); }
+try { initMiniBarChart(); } catch(e) { console.warn('MiniBarChart init:', e); }
+updateNav();
+});
+
+
+// ═══════════════════════════════════════════════════════
+// QUERYBUILDER DEMO
+// ═══════════════════════════════════════════════════════
+const QB_FIELDS = [
+  { field: 'name',     label: 'Họ tên',     dataType: 'string' },
+  { field: 'dept',     label: 'Phòng ban',  dataType: 'enum',
+    lookup: [{id:'Kỹ thuật',name:'Kỹ thuật'},{id:'Kinh doanh',name:'Kinh doanh'},{id:'Kế toán',name:'Kế toán'},{id:'IT',name:'IT'},{id:'HR',name:'HR'}] },
+  { field: 'salary',   label: 'Lương',      dataType: 'number' },
+  { field: 'active',   label: 'Hoạt động',  dataType: 'boolean' },
+  { field: 'joinDate', label: 'Ngày vào',   dataType: 'date' },
+];
+
+let qbInstance;
+function initQueryBuilder() {
+  if (!QueryBuilder) return;
+  qbInstance = new QueryBuilder('#qb-demo', {
+    fields:   QB_FIELDS,
+    maxDepth: 3,
+    onChange: (filter) => qbLog2('onChange', JSON.stringify(filter)),
+  });
+}
+
+function qbGetValue() {
+  if (!qbInstance) return;
+  const v = qbInstance.getValue();
+  qbLog2('getValue', JSON.stringify(v, null, 2));
+}
+
+function rebuildQB() {
+  if (!QueryBuilder) return;
+  const depth = parseInt(document.getElementById('qb-maxdepth')?.value || 3);
+  const cur = qbInstance?.getValue?.();
+  document.getElementById('qb-demo').innerHTML = '';
+  qbInstance = new QueryBuilder('#qb-demo', {
+    fields: QB_FIELDS,
+    maxDepth: depth,
+    value: cur,
+    onChange: (filter) => qbLog2('onChange', JSON.stringify(filter)),
+  });
+  qbLog2('rebuild', `maxDepth=${depth}`);
+}
+
+function qbPreset() {
+  qbInstance?.setValue({
+    logic: 'and',
+    rules: [
+      { field: 'salary', op: '>=', value: 20000000 },
+      { field: 'active', op: '=', value: 'true' },
+      { logic: 'or', rules: [
+        { field: 'dept', op: '=', value: 'Kỹ thuật' },
+        { field: 'dept', op: '=', value: 'IT' },
+      ]},
+    ]
+  });
+  qbLog2('preset', 'loaded preset filter');
+}
+
+// ═══════════════════════════════════════════════════════
+// CONFIRMDIALOG + PROGRESSBAR DEMO
+// ═══════════════════════════════════════════════════════
+let pbInstance;
+function initProgressBar() {
+  if (!ProgressBar) return;
+  pbInstance = new ProgressBar('#pb-demo', { value: 60, showLabel: true, color: '#2563eb', height: 10 });
+}
+
+function pbSet(v) { pbInstance?.setValue(v); dlgLog('progress.setValue', v); }
+function pbAnimate() {
+  pbInstance?.setValue(0);
+  dlgLog('progress.animate', '0 → 100 (1800ms)');
+  setTimeout(() => pbInstance?.animate(100, 1800), 100);
+}
+function pbColorChange() {
+  const color = document.getElementById('pb-color').value;
+  if (pbInstance && typeof pbInstance.setColor === 'function') pbInstance.setColor(color);
+  else pbRebuild();
+  dlgLog('progress.color', color);
+}
+function pbRebuild() {
+  if (!ProgressBar) return;
+  const color   = document.getElementById('pb-color')?.value || '#2563eb';
+  const showLbl = document.getElementById('pb-label')?.checked !== false;
+  document.getElementById('pb-demo').innerHTML = '';
+  pbInstance = new ProgressBar('#pb-demo', { value: 60, showLabel: showLbl, color, height: 10 });
+}
+
+async function dlgConfirm() {
+  if (!ConfirmDialog) return alert('ConfirmDialog not loaded');
+  dlgLog('confirm', 'opening dialog...');
+  const ok = await ConfirmDialog.confirm('Bạn có muốn tiếp tục thao tác này không?', 'Xác nhận');
+  document.getElementById('dlg-out').textContent = ok ? '✅ Đã xác nhận' : '❌ Đã hủy';
+  dlgLog('confirm.result', ok);
+  Toast?.show({ message: ok ? 'Đã xác nhận!' : 'Đã hủy', type: ok ? 'success' : 'info', duration: 2000 });
+}
+async function dlgDanger() {
+  if (!ConfirmDialog) return;
+  dlgLog('danger', 'opening dialog...');
+  const ok = await ConfirmDialog.danger('Dữ liệu sẽ bị xóa vĩnh viễn và không thể khôi phục!');
+  document.getElementById('dlg-out').textContent = ok ? '🗑 Đã xóa!' : '❌ Hủy xóa';
+  dlgLog('danger.result', ok);
+  Toast?.show({ message: ok ? 'Đã xóa!' : 'Hủy xóa', type: ok ? 'error' : 'info', duration: 2000 });
+}
+async function dlgCustom() {
+  if (!ConfirmDialog) return;
+  dlgLog('custom', 'opening dialog...');
+  const ok = await ConfirmDialog.show({
+    title: 'Xuất báo cáo', message: 'Chọn định dạng xuất file?',
+    type: 'info', okText: 'Excel (.xlsx)', cancelText: 'CSV',
+  });
+  document.getElementById('dlg-out').textContent = `Đã chọn: ${ok ? 'Excel (.xlsx)' : 'CSV'}`;
+  dlgLog('custom.result', ok ? 'Excel (.xlsx)' : 'CSV');
+}
+
+// ═══════════════════════════════════════════════════════
+// TOOLTIP DEMO
+// ═══════════════════════════════════════════════════════
+function initTooltip() {
+  Tooltip?.init();
+  tipLog('init', 'auto-bind [data-tip] elements');
+  const el = document.getElementById('tooltip-dynamic');
+  if (el) {
+    Tooltip?.attach(el, 'Tooltip này được gắn bằng Tooltip.attach() từ JavaScript');
+    tipLog('attach', '#tooltip-dynamic');
+    el.addEventListener('mouseenter', () => tipLog('show', '#tooltip-dynamic'));
+  }
+  document.querySelectorAll('[data-tip]').forEach(el => {
+    el.addEventListener('mouseenter', () => tipLog('show', el.getAttribute('data-tip').slice(0, 30) + '...'));
+  });
+}
+
+// ═══════════════════════════════════════════════════════
+// EXCELEXPORTER DEMO
+// ═══════════════════════════════════════════════════════
+const EXPORT_DATA = Array.from({ length: 20 }, (_, i) => ({
+  id: i + 1,
+  name: ['Nguyễn Văn A','Trần Thị B','Lê Minh C'][i % 3] + (i + 1),
+  dept: ['Kỹ thuật','Kinh doanh','HR'][i % 3],
+  salary: 8000000 + i * 500000,
+  active: i % 3 !== 0,
+  joinDate: `202${(i % 4) + 1}-${String((i % 12) + 1).padStart(2,'0')}-01`,
+}));
+
+function excelExportAll() {
+  if (!ExcelExporter) {
+    document.getElementById('excel-out').textContent = '⚠ ExcelExporter không có trong bundle — dùng nút Export CSV trên Grid toolbar';
+    xlsLog('error', 'ExcelExporter not found in bundle');
+    return;
+  }
+  xlsLog('export', `fileName=nhan-vien-full, ${EXPORT_DATA.length} rows, auto columns`);
+  ExcelExporter.export({ data: EXPORT_DATA, fileName: 'nhan-vien-full', sheetName: 'Nhân viên' });
+  document.getElementById('excel-out').textContent = `✅ Exported ${EXPORT_DATA.length} rows → nhan-vien-full.xlsx`;
+}
+function excelExportSelected() {
+  if (!ExcelExporter) {
+    document.getElementById('excel-out').textContent = '⚠ ExcelExporter không có trong bundle — dùng nút Export CSV trên Grid toolbar';
+    xlsLog('error', 'ExcelExporter not found in bundle');
+    return;
+  }
+  xlsLog('export', `fileName=nhan-vien-selected, 3 fields, ${EXPORT_DATA.length} rows`);
+  ExcelExporter.export({
+    data: EXPORT_DATA,
+    columns: [
+      { field: 'name', caption: 'Họ tên', dataType: 'string' },
+      { field: 'dept', caption: 'Phòng ban', dataType: 'string' },
+      { field: 'salary', caption: 'Lương (VND)', dataType: 'number' },
+    ],
+    fileName: 'nhan-vien-selected',
+    sheetName: 'DS Lọc',
+  });
+  document.getElementById('excel-out').textContent = `✅ Exported 3 fields, ${EXPORT_DATA.length} rows → nhan-vien-selected.xlsx`;
+}
+
+// ═══════════════════════════════════════════════════════
+// AIPARSER DEMO
+// ═══════════════════════════════════════════════════════
+const AI_FIELDS = [
+  { field: 'name',   label: 'Họ tên',   dataType: 'string' },
+  { field: 'salary', label: 'Lương',    dataType: 'number', unit: 1000000 },
+  { field: 'dept',   label: 'Phòng ban',dataType: 'string' },
+  { field: 'active', label: 'Hoạt động',dataType: 'boolean' },
+  { field: 'score',  label: 'Điểm',     dataType: 'number' },
+];
+
+function aiParse() {
+  const input = document.getElementById('ai-input').value.trim();
+  if (!input) return;
+  aiLog('parse', `"${input}"`);
+  const out = document.getElementById('ai-out');
+  if (!AIParser) {
+    out.textContent = '⚠ AIParser không tìm thấy trong bundle';
+    aiLog('error', 'AIParser not found in bundle');
+    return;
+  }
+  try {
+    const result = AIParser.parse ? AIParser.parse(input, AI_FIELDS)
+                 : AIParser.parseKeywords ? AIParser.parseKeywords(input, AI_FIELDS)
+                 : null;
+    if (result) {
+      out.textContent = JSON.stringify(result, null, 2);
+      out.classList.add('green');
+      aiLog('result', JSON.stringify(result));
+    } else {
+      out.textContent = '⚠ AIParser.parse() không phản hồi';
+      out.classList.remove('green');
+      aiLog('result', 'no response');
+    }
+  } catch(e) {
+    out.textContent = '❌ Error: ' + e.message;
+    out.classList.remove('green');
+    aiLog('error', e.message);
+  }
+}
+function aiSetExample(btn) {
+  document.getElementById('ai-input').value = btn.textContent;
+  aiParse();
+}
+
+// ═══════════════════════════════════════════════════════
+// MINIBARCHART DEMO
+// ═══════════════════════════════════════════════════════
+let mbcData = [
+  { label: 'T1', value: 85 }, { label: 'T2', value: 120 },
+  { label: 'T3', value: 95 }, { label: 'T4', value: 140 },
+  { label: 'T5', value: 110 }, { label: 'T6', value: 165 },
+];
+
+function initMiniBarChart() {
+  rebuildMBC();
+}
+
+function rebuildMBC() {
+  if (!MiniBarChart) return;
+  document.getElementById('mbc-demo').innerHTML = '';
+  const color = document.getElementById('mbc-color')?.value || '#2563eb';
+  const showLabels = document.getElementById('mbc-labels')?.checked !== false;
+  const showValues = document.getElementById('mbc-values')?.checked !== false;
+  new MiniBarChart('#mbc-demo', {
+    data:        mbcData,
+    height:      130,
+    color,
+    showLabels,
+    showValues,
+  });
+  mbcLog('rebuild', `color=${color}, showLabels=${showLabels}, showValues=${showValues}`);
+}
+
+function mbcRandomize() {
+  mbcData = ['T1','T2','T3','T4','T5','T6'].map(l => ({
+    label: l,
+    value: Math.floor(Math.random() * 150) + 30
+  }));
+  mbcLog('randomize', JSON.stringify(mbcData.map(d => d.value)));
+  rebuildMBC();
+}
+
+// ═══════════════════════════════════════════════════════
+// PERFORMANCE TEST - 100K Records for Grid, 10K for ComboBox
+// ═══════════════════════════════════════════════════════
+let perf100kData = null;
+let cb10kData = null;
+let perfComboBox = null;
+
+function generate100kData() {
+  console.time('generate100kData');
+  const depts = ['Engineering', 'Product', 'Design', 'QA', 'HR', 'Sales'];
+  const levels = ['Junior', 'Mid', 'Senior', 'Lead', 'Manager', 'Director'];
+  const statuses = ['active', 'paused', 'closed'];
+  const firstNames = ['Nguyễn Văn', 'Trần Văn', 'Lê Văn', 'Phạm Văn', 'Võ Văn', 'Đặng Văn', 'Bùi Văn', 'Đỗ Văn', 'Hồ Văn', 'Ngô Văn'];
+  const lastNames = ['An', 'Bình', 'Cường', 'Dũng', 'Đức', 'Giang', 'Hải', 'Hào', 'Hiếu', 'Hùng', 'Huy', 'Khang', 'Khánh', 'Khôi', 'Long', 'Minh', 'Nam', 'Nghĩa', 'Nguyên', 'Nhân'];
+  
+  const data = [];
+  for (let i = 0; i < 100000; i++) {
+    const firstName = firstNames[Math.floor(Math.random() * firstNames.length)];
+    const lastName = lastNames[Math.floor(Math.random() * lastNames.length)];
+    data.push({
+      id: i + 1,
+      name: `${firstName} ${lastName}`,
+      dept: depts[Math.floor(Math.random() * depts.length)],
+      level: levels[Math.floor(Math.random() * levels.length)],
+      status: statuses[Math.floor(Math.random() * statuses.length)],
+      salary: Math.floor(Math.random() * 50 + 15) * 1000000,
+      hireDate: new Date(2015 + Math.floor(Math.random() * 9), Math.floor(Math.random() * 12), Math.floor(Math.random() * 28) + 1).toISOString().slice(0, 10)
+    });
+  }
+  console.timeEnd('generate100kData');
+  return data;
+}
+
+function load100kRecords() {
+  const t0 = performance.now();
+  perfLog('start', 'Loading 100,000 records...');
+  document.getElementById('grid-perf-status').textContent = '⏳ Đang tạo dữ liệu...';
+  
+  setTimeout(() => {
+    if (!perf100kData) {
+      perf100kData = generate100kData();
+    }
+    
+    const t1 = performance.now();
+    document.getElementById('grid-perf-status').textContent = `✅ Generated 100k records in ${(t1 - t0).toFixed(0)}ms. Đang load vào grid...`;
+    
+    setTimeout(() => {
+      gridInstance?.setData(perf100kData);
+      const t2 = performance.now();
+      document.getElementById('grid-perf-status').textContent = `✅ Loaded 100k records into grid. Total: ${(t2 - t0).toFixed(0)}ms (Gen: ${(t1 - t0).toFixed(0)}ms, Render: ${(t2 - t1).toFixed(0)}ms)`;
+      perfLog('complete', `100k records loaded. Gen: ${(t1 - t0).toFixed(0)}ms, Render: ${(t2 - t1).toFixed(0)}ms, Total: ${(t2 - t0).toFixed(0)}ms`);
+    }, 50);
+  }, 50);
+}
+
+function loadNormalRecords() {
+  gridInstance?.setData(GRID_DATA);
+  document.getElementById('grid-perf-status').textContent = `✅ Loaded normal data (${GRID_DATA.length} records)`;
+  perfLog('reset', `Back to normal data (${GRID_DATA.length} records)`);
+}
+
+function generate10kComboBoxData() {
+  console.time('generate10kCB');
+  const data = [];
+  for (let i = 0; i < 10000; i++) {
+    data.push({
+      id: i + 1,
+      name: `Item #${(i + 1).toLocaleString('vi-VN')}`
+    });
+  }
+  console.timeEnd('generate10kCB');
+  return data;
+}
+
+function loadComboBox10k() {
+  const t0 = performance.now();
+  perfLog('start', 'Loading 10,000 ComboBox items...');
+  document.getElementById('cb-perf-status').textContent = '⏳ Đang tạo dữ liệu...';
+  
+  setTimeout(() => {
+    if (!cb10kData) {
+      cb10kData = generate10kComboBoxData();
+    }
+    
+    const t1 = performance.now();
+    document.getElementById('cb-perf-status').textContent = `✅ Generated 10k items in ${(t1 - t0).toFixed(0)}ms. Đang load vào ComboBox...`;
+    
+    // Create or update ComboBox
+    const container = document.getElementById('cb-perf-container');
+    if (!perfComboBox) {
+      perfComboBox = new ComboBox(container, {
+        dataSource: cb10kData,
+        valueExpr: 'id',
+        displayExpr: 'name',
+        searchEnabled: true,
+        showClearButton: true,
+        placeholder: 'Search 10,000 items...',
+        onValueChanged: e => {
+          perfLog('cb-change', `Selected: ${e.value}`);
+        }
+      });
+    } else {
+      perfComboBox.setDataSource(cb10kData);
+    }
+    
+    const t2 = performance.now();
+    document.getElementById('cb-perf-status').textContent = `✅ Loaded 10k items. Total: ${(t2 - t0).toFixed(0)}ms (Gen: ${(t1 - t0).toFixed(0)}ms, Render: ${(t2 - t1).toFixed(0)}ms)`;
+    perfLog('complete', `10k ComboBox items loaded. Gen: ${(t1 - t0).toFixed(0)}ms, Render: ${(t2 - t1).toFixed(0)}ms, Total: ${(t2 - t0).toFixed(0)}ms`);
+  }, 50);
+}
+
+function loadComboBoxNormal() {
+  const container = document.getElementById('cb-perf-container');
+  if (perfComboBox) {
+    perfComboBox.setDataSource(CB_DATA);
+  } else {
+    perfComboBox = new ComboBox(container, {
+      dataSource: CB_DATA,
+      valueExpr: 'id',
+      displayExpr: 'name',
+      searchEnabled: true,
+      showClearButton: true,
+      placeholder: 'Select...'
+    });
+  }
+  document.getElementById('cb-perf-status').textContent = `✅ Loaded normal data (${CB_DATA.length} items)`;
+  perfLog('reset', `Back to normal ComboBox data (${CB_DATA.length} items)`);
+}
+
+</script>
+</body>
+</html>

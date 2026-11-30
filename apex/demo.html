@@ -1,0 +1,3711 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ApexGrid v2.0 — Full Demo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=DM+Mono:wght@400;500&family=Syne:wght@700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/theme.css">
+<link rel="stylesheet" href="css/form.css">
+<!-- Tier 3: ApexChart wrap Chart.js, ApexMap wrap Leaflet — thư viện ngoài, không tự viết -->
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.4/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/chartjs-plugin-zoom/2.0.1/chartjs-plugin-zoom.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+<style>
+/* ── Page shell ─────────────────────────────── */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root { --page-bg: #f0f2f7; --sidebar-w: 220px; --header-h: 58px; }
+body { font-family: 'DM Sans', system-ui, sans-serif; background: var(--page-bg); color: #0f172a; min-height: 100vh; -webkit-font-smoothing: antialiased; }
+[data-theme="dark"] body { background: #0a0f1e; color: #e2e8f0; }
+
+/* ── Top bar ─────────────────────────────────── */
+.topbar {
+  position: fixed; top: 0; left: 0; right: 0; z-index: 300;
+  height: var(--header-h); background: #0f172a;
+  border-bottom: 1px solid #1e293b;
+  display: flex; align-items: center; padding: 0 22px; gap: 14px;
+}
+.topbar-logo { display: flex; align-items: center; gap: 10px; text-decoration: none; flex-shrink: 0; }
+.logo-mark {
+  width: 32px; height: 32px;
+  background: linear-gradient(135deg, #2563eb, #7c3aed);
+  border-radius: 8px; display: flex; align-items: center; justify-content: center;
+  font-family: 'Syne', sans-serif; font-size: 14px; font-weight: 800; color: #fff;
+}
+.logo-name  { font-family: 'Syne', sans-serif; font-size: 16px; font-weight: 800; color: #fff; }
+.logo-ver   { padding: 2px 8px; border: 1px solid rgba(37,99,235,.4); background: rgba(37,99,235,.15); border-radius: 20px; font-size: 11px; font-weight: 700; color: #93c5fd; }
+.topbar-sep { width: 1px; height: 18px; background: #334155; }
+.topbar-sub { font-size: 12px; color: #64748b; }
+.topbar-right { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+.topbar-badge { padding: 3px 10px; border: 1px solid #334155; border-radius: 20px; font-size: 11.5px; color: #94a3b8; background: rgba(255,255,255,.04); }
+
+/* Theme toggle */
+.theme-toggle {
+  display: flex; align-items: center; gap: 6px;
+  padding: 5px 12px;
+  border: 1px solid #334155; border-radius: 20px;
+  background: transparent; color: #94a3b8;
+  cursor: pointer; font-size: 12.5px; font-weight: 600; font-family: 'DM Sans', sans-serif;
+  transition: all .15s ease;
+}
+.theme-toggle:hover { background: #1e293b; color: #e2e8f0; border-color: #475569; }
+
+/* ── Layout ─────────────────────────────────── */
+.layout { display: flex; padding-top: var(--header-h); min-height: 100vh; }
+
+/* ── Sidebar ─────────────────────────────────── */
+.sidebar {
+  position: fixed; top: var(--header-h); left: 0; bottom: 0;
+  width: var(--sidebar-w); background: #fff; border-right: 1px solid #e4e4e7;
+  overflow-y: auto; padding: 14px 10px; z-index: 200;
+}
+[data-theme="dark"] .sidebar { background: #1e293b; border-color: #334155; }
+.sidebar::-webkit-scrollbar { width: 4px; }
+.sidebar::-webkit-scrollbar-thumb { background: #e4e4e7; border-radius: 2px; }
+.nav-sec { margin-bottom: 18px; }
+.nav-sec-title { font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: .1em; color: #a1a1aa; padding: 0 8px 5px; }
+.nav-link {
+  display: flex; align-items: center; gap: 8px;
+  padding: 7px 10px; border-radius: 7px;
+  font-size: 13px; font-weight: 500; color: #52525b;
+  cursor: pointer; text-decoration: none;
+  transition: all .13s ease; margin-bottom: 1px;
+  user-select: none;
+}
+.nav-link:hover { background: #f4f4f5; color: #18181b; }
+.nav-link.active { background: #eff6ff; color: #2563eb; font-weight: 700; }
+[data-theme="dark"] .nav-link { color: #94a3b8; }
+[data-theme="dark"] .nav-link.active { background: #1e3a5f; color: #60a5fa; }
+.nav-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: .5; flex-shrink: 0; }
+.nav-link.active .nav-dot { opacity: 1; }
+
+/* ── Content ─────────────────────────────────── */
+.main { margin-left: var(--sidebar-w); flex: 1; padding: 28px 32px 80px; max-width: calc(var(--sidebar-w) + 1100px); }
+
+/* Section */
+.section { margin-bottom: 52px; scroll-margin-top: 72px; }
+.section-head { margin-bottom: 20px; }
+.section-title {
+  font-family: 'Syne', sans-serif; font-size: 20px; font-weight: 800; color: #0f172a;
+  display: flex; align-items: center; gap: 10px; margin-bottom: 5px;
+}
+[data-theme="dark"] .section-title { color: #f1f5f9; }
+.section-icon { width: 30px; height: 30px; border-radius: 8px; background: linear-gradient(135deg,#eff6ff,#dbeafe); border: 1px solid #bfdbfe; display: flex; align-items: center; justify-content: center; font-size: 14px; }
+.section-desc { font-size: 13px; color: #71717a; line-height: 1.6; }
+
+/* Cards */
+.card { background: #fff; border: 1px solid #e4e4e7; border-radius: 12px; overflow: hidden; margin-bottom: 16px; }
+[data-theme="dark"] .card { background: #1e293b; border-color: #334155; }
+.card-head { padding: 12px 18px 11px; background: #fafafa; border-bottom: 1px solid #f4f4f5; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+[data-theme="dark"] .card-head { background: #162032; border-color: #334155; }
+.card-title { font-size: 13.5px; font-weight: 700; color: #0f172a; }
+[data-theme="dark"] .card-title { color: #f1f5f9; }
+.card-tag { font-family: 'DM Mono', monospace; font-size: 11px; padding: 2px 8px; background: #f4f4f5; border-radius: 4px; color: #71717a; }
+[data-theme="dark"] .card-tag { background: #0f172a; color: #64748b; }
+.card-body { padding: 20px 22px; }
+
+/* Hero */
+.hero {
+  background: linear-gradient(135deg,#0f172a,#1e293b,#0f172a);
+  border: 1px solid #1e293b; border-radius: 14px;
+  padding: 30px 34px; margin-bottom: 36px; position: relative; overflow: hidden;
+}
+.hero::before { content:''; position:absolute; top:-50px; right:-50px; width:220px; height:220px; background:radial-gradient(circle,rgba(37,99,235,.2) 0%,transparent 70%); border-radius:50%; }
+.hero-eyebrow { font-size:10.5px; font-weight:800; text-transform:uppercase; letter-spacing:.1em; color:#2563eb; margin-bottom:10px; }
+.hero-title { font-family:'Syne',sans-serif; font-size:28px; font-weight:800; color:#f1f5f9; line-height:1.2; margin-bottom:10px; }
+.hero-title span { background: linear-gradient(135deg,#60a5fa,#a78bfa); -webkit-background-clip:text; -webkit-text-fill-color:transparent; }
+.hero-desc { font-size:13px; color:#64748b; line-height:1.7; max-width:560px; }
+.hero-pills { display:flex; flex-wrap:wrap; gap:6px; margin-top:16px; }
+.hero-pill { padding:3px 11px; background:rgba(37,99,235,.12); border:1px solid rgba(37,99,235,.25); border-radius:20px; font-size:11.5px; font-weight:600; color:#93c5fd; }
+.hero-files { margin-top:16px; padding-top:14px; border-top:1px solid #1e293b; display:flex; flex-wrap:wrap; gap:6px; }
+.file-badge { padding:4px 10px; background:#0f172a; border:1px solid #334155; border-radius:6px; font-family:'DM Mono',monospace; font-size:11px; color:#64748b; }
+
+/* Demo grid 2col */
+.demo-row { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:16px; align-items:start; margin-bottom:14px; }
+.demo-col { display:flex; flex-direction:column; gap:4px; }
+.demo-lbl { font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.06em; color:#a1a1aa; }
+
+/* Inline output box */
+.out-box { padding:8px 12px; background:#f8fafc; border:1px solid #e4e4e7; border-radius:7px; font-family:'DM Mono',monospace; font-size:12px; color:#3f3f46; min-height:34px; }
+[data-theme="dark"] .out-box { background:#0f172a; border-color:#334155; color:#94a3b8; }
+.out-box.accent { background:#eff6ff; border-color:#bfdbfe; color:#2563eb; }
+
+/* Event log */
+.event-log { background:#0f172a; border-radius:8px; padding:10px 13px; font-family:'DM Mono',monospace; font-size:11.5px; color:#94a3b8; min-height:60px; max-height:120px; overflow-y:auto; line-height:1.8; }
+.ev-line { animation: ef-in .18s ease; }
+@keyframes ef-in { from{opacity:0;transform:translateX(-4px)}to{opacity:1} }
+.ev-k { color:#7dd3fc; } .ev-v { color:#86efac; } .ev-t { color:#475569;font-size:10.5px; }
+
+/* Result JSON */
+.result-json { background:#0f172a; border-radius:10px; padding:14px 17px; font-family:'DM Mono',monospace; font-size:12px; line-height:1.8; color:#e2e8f0; white-space:pre-wrap; max-height:220px; overflow-y:auto; }
+.result-json::-webkit-scrollbar { width:4px; }
+.result-json::-webkit-scrollbar-thumb { background:#334155; border-radius:2px; }
+
+/* Form wrapper */
+.form-card { background:#fff; border:1px solid #e4e4e7; border-radius:12px; overflow:hidden; }
+[data-theme="dark"] .form-card { background:#1e293b; border-color:#334155; }
+.form-card-head { padding:14px 22px; background:#fafafa; border-bottom:1px solid #f4f4f5; }
+[data-theme="dark"] .form-card-head { background:#162032; border-color:#334155; }
+.form-card-title { font-size:15px; font-weight:700; }
+.form-card-body { padding:24px 26px; }
+.form-card-foot { padding:14px 26px; border-top:1px solid #f4f4f5; background:#fafafa; display:flex; gap:10px; flex-wrap:wrap; }
+[data-theme="dark"] .form-card-foot { background:#162032; border-color:#334155; }
+
+/* QB wrapper */
+.qb-wrap { background:#fff; border:1px solid #e4e4e7; border-radius:12px; overflow:hidden; margin-bottom:14px; }
+[data-theme="dark"] .qb-wrap { background:#1e293b; border-color:#334155; }
+
+/* Status badge */
+.sbadge { display:inline-flex; align-items:center; gap:4px; padding:2px 8px; border-radius:20px; font-size:11.5px; font-weight:700; }
+.sbadge-active  { background:#dcfce7; color:#15803d; border:1px solid #86efac; }
+.sbadge-paused  { background:#fef9c3; color:#854d0e; border:1px solid #fde047; }
+.sbadge-closed  { background:#fee2e2; color:#dc2626; border:1px solid #fca5a5; }
+
+/* Toast */
+#toasts { position:fixed; bottom:22px; right:22px; z-index:99999; display:flex; flex-direction:column-reverse; gap:8px; }
+.toast { display:flex; align-items:center; gap:10px; padding:10px 15px; background:#0f172a; color:#fff; border-radius:9px; font-size:13px; font-weight:500; box-shadow:0 8px 24px rgba(0,0,0,.22); min-width:220px; max-width:340px; transform:translateX(16px); opacity:0; transition:all .22s cubic-bezier(.34,1.4,.64,1); border-left:3px solid transparent; }
+.toast.show { transform:translateX(0); opacity:1; }
+.toast.success { border-color:#16a34a; }
+.toast.error   { border-color:#e11d48; }
+.toast.info    { border-color:#2563eb; }
+
+/* Tabs */
+.tabs { display:flex; gap:4px; padding:5px; background:#fff; border:1px solid #e4e4e7; border-radius:10px; width:fit-content; margin-bottom:18px; }
+[data-theme="dark"] .tabs { background:#1e293b; border-color:#334155; }
+.tab { padding:7px 16px; border-radius:7px; border:none; background:transparent; font-family:'DM Sans',sans-serif; font-size:13px; font-weight:600; color:#71717a; cursor:pointer; transition:all .13s ease; }
+.tab.active { background:#2563eb; color:#fff; }
+.tab:hover:not(.active) { background:#f4f4f5; color:#18181b; }
+[data-theme="dark"] .tab:hover:not(.active) { background:#0f172a; }
+
+/* Avatar cell */
+.av-cell { display:flex; align-items:center; gap:8px; }
+.av { width:26px; height:26px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:10px; font-weight:800; color:#fff; flex-shrink:0; }
+/* ── Manual / hướng dẫn (collapsible) ────────────── */
+.manual-box {
+  margin-top: 12px;
+  border: 1px solid var(--apx-border, #e2e8f0);
+  border-radius: 8px;
+  background: var(--apx-bg-filter, #f8fafc);
+}
+.manual-box summary {
+  cursor: pointer;
+  padding: 10px 14px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--apx-primary, #2563eb);
+  user-select: none;
+  list-style: none;
+}
+.manual-box summary::-webkit-details-marker { display: none; }
+.manual-box summary::before { content: '▶ '; display: inline-block; transition: transform .15s; }
+.manual-box[open] summary::before { transform: rotate(90deg); }
+.manual-body { padding: 0 14px 14px; font-size: 13px; }
+.manual-body pre {
+  background: #1e293b; color: #e2e8f0; padding: 12px; border-radius: 6px;
+  overflow-x: auto; font-size: 12.5px; line-height: 1.5;
+}
+.manual-table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 12.5px; }
+.manual-table td { padding: 6px 8px; border-top: 1px solid var(--apx-border, #e2e8f0); vertical-align: top; }
+.manual-table td:first-child { white-space: nowrap; font-weight: 600; color: var(--apx-text-secondary, #475569); }
+
+/* ── Log Panel (fixed, collapsible) ──────────────── */
+.log-panel {
+  position: fixed; right: 20px; bottom: 20px; width: 380px; z-index: 500;
+  background: #0f172a; color: #e2e8f0; border-radius: 10px;
+  box-shadow: 0 8px 30px rgba(0,0,0,.3); font-family: 'Courier New', monospace;
+  max-height: 380px; display: flex; flex-direction: column; overflow: hidden;
+}
+.log-panel-header {
+  padding: 10px 14px; cursor: pointer; display: flex; justify-content: space-between;
+  align-items: center; font-size: 13px; font-weight: 600; background: #1e293b; flex-shrink: 0;
+}
+.log-panel.collapsed .log-panel-body { display: none; }
+.log-panel-body { overflow-y: auto; padding: 8px 12px; font-size: 12px; }
+.log-entry { padding: 4px 0; border-bottom: 1px solid #1e293b; line-height: 1.4; }
+.log-time { color: #64748b; margin-right: 6px; }
+.log-entry.log-success { color: #4ade80; }
+.log-entry.log-error   { color: #f87171; }
+.log-entry.log-info    { color: #93c5fd; }
+.log-clear-btn { background: none; border: none; color: #94a3b8; cursor: pointer; font-size: 12px; }
+</style>
+</head>
+<body>
+
+<!-- TOP BAR -->
+<header class="topbar">
+  <a class="topbar-logo" href="#">
+    <div class="logo-mark">A</div>
+    <span class="logo-name">ApexGrid</span>
+    <span class="logo-ver">v2.0</span>
+  </a>
+  <div class="topbar-sep"></div>
+  <span class="topbar-sub">Enterprise DataGrid Library · Vanilla JS · No dependencies</span>
+  <div class="topbar-right">
+    <span class="topbar-badge">31 modules</span>
+    <button class="theme-toggle" id="themeToggle">🌙 Dark</button>
+  </div>
+</header>
+
+<div class="layout">
+  <!-- SIDEBAR -->
+  <nav class="sidebar">
+    <div class="nav-sec">
+      <div class="nav-sec-title">Overview</div>
+      <a class="nav-link active" data-target="overview"><div class="nav-dot"></div>Giới thiệu</a>
+    </div>
+    <div class="nav-sec">
+      <div class="nav-sec-title">ApexGrid</div>
+      <a class="nav-link" data-target="grid-basic"><div class="nav-dot"></div>Grid cơ bản</a>
+      <a class="nav-link" data-target="grid-rowstyle"><div class="nav-dot"></div>Row Styling</a>
+      <a class="nav-link" data-target="editor-autocomplete"><div class="nav-dot"></div>AutoComplete</a>
+      <a class="nav-link" data-target="stress-test"><div class="nav-dot"></div>Stress Test 100k</a>
+      <a class="nav-link" data-target="grid-featurekeys"><div class="nav-dot"></div>Feature Keys</a>
+      <a class="nav-link" data-target="grid-remote"><div class="nav-dot"></div>Remote DataSource</a>
+      <a class="nav-link" data-target="grid-masterdetail"><div class="nav-dot"></div>Master/Detail</a>
+      <a class="nav-link" data-target="grid-columnchooser"><div class="nav-dot"></div>Column Chooser</a>
+      <a class="nav-link" data-target="grid-virtualscroll"><div class="nav-dot"></div>Virtual Scroll 50k</a>
+      <a class="nav-link" data-target="grid-charts"><div class="nav-dot"></div>Charts</a>
+      <a class="nav-link" data-target="treelist-demo"><div class="nav-dot"></div>TreeList (Tier 4)</a>
+    </div>
+    <div class="nav-sec">
+      <div class="nav-sec-title">ApexForm</div>
+      <a class="nav-link" data-target="form-demo"><div class="nav-dot"></div>Form đầy đủ</a>
+      <a class="nav-link" data-target="form-cascade"><div class="nav-dot"></div>Cascade ComboBox</a>
+    </div>
+    <div class="nav-sec">
+      <div class="nav-sec-title">QueryBuilder</div>
+      <a class="nav-link" data-target="qb-demo"><div class="nav-dot"></div>Query Builder</a>
+    </div>
+    <div class="nav-sec">
+      <div class="nav-sec-title">Editors</div>
+      <a class="nav-link" data-target="editors-demo"><div class="nav-dot"></div>TextBox, NumberBox</a>
+      <a class="nav-link" data-target="combobox-demo"><div class="nav-dot"></div>ComboBox</a>
+      <a class="nav-link" data-target="tagbox-demo"><div class="nav-dot"></div>TagBox</a>
+      <a class="nav-link" data-target="notifications"><div class="nav-dot"></div>Notifications</a>
+    </div>
+    <div class="nav-sec">
+      <div class="nav-sec-title">Layout</div>
+      <a class="nav-link" data-target="popup-demo"><div class="nav-dot"></div>Popup</a>
+      <a class="nav-link" data-target="tabpanel-demo"><div class="nav-dot"></div>TabPanel</a>
+      <a class="nav-link" data-target="scrollview-demo"><div class="nav-dot"></div>ScrollView</a>
+    </div>
+    <div class="nav-sec">
+      <div class="nav-sec-title">Tier 2 — Editors</div>
+      <a class="nav-link" data-target="datebox-demo"><div class="nav-dot"></div>DateBox</a>
+      <a class="nav-link" data-target="radiogroup-demo"><div class="nav-dot"></div>RadioGroup / Switch</a>
+      <a class="nav-link" data-target="checkbox-textarea-demo"><div class="nav-dot"></div>CheckBox / TextArea</a>
+      <a class="nav-link" data-target="rangeslider-demo"><div class="nav-dot"></div>RangeSlider</a>
+      <a class="nav-link" data-target="dropdownbox-demo"><div class="nav-dot"></div>DropDownBox</a>
+      <a class="nav-link" data-target="lookup-demo"><div class="nav-dot"></div>Lookup</a>
+      <a class="nav-link" data-target="validationsummary-demo"><div class="nav-dot"></div>ValidationSummary</a>
+    </div>
+    <div class="nav-sec">
+      <div class="nav-sec-title">Tier 3 — Data Viz</div>
+      <a class="nav-link" data-target="apexchart-demo"><div class="nav-dot"></div>ApexChart</a>
+      <a class="nav-link" data-target="gauge-demo"><div class="nav-dot"></div>Gauge (Circular/Linear/Bar)</a>
+      <a class="nav-link" data-target="apexmap-demo"><div class="nav-dot"></div>ApexMap</a>
+    </div>
+    <div class="nav-sec">
+      <div class="nav-sec-title">Advanced</div>
+      <a class="nav-link" data-target="ai-search"><div class="nav-dot"></div>🤖 AI Search</a>
+      <a class="nav-link" data-target="excel-export"><div class="nav-dot"></div>Excel Export</a>
+      <a class="nav-link" data-target="context-menu-demo"><div class="nav-dot"></div>Context Menu</a>
+    </div>
+  </nav>
+
+  <!-- MAIN -->
+  <main class="main">
+
+    <!-- ── OVERVIEW ─────────────────────── -->
+    <section class="section" id="overview">
+      <div class="hero">
+        <div class="hero-eyebrow">ApexGrid v2.0 — Enterprise DataGrid Library</div>
+        <div class="hero-title">Xây dựng bảng dữ liệu <span>chuyên nghiệp</span><br>với Vanilla JS</div>
+        <div class="hero-desc">Kiến trúc module hoá 17 file, zero dependency. Lấy cảm hứng từ DevExpress — Filter Popup, Virtual Scroll, Lookup API, QueryBuilder, ApexForm, State Persistence và dark mode.</div>
+        <div class="hero-pills">
+          <span class="hero-pill">Virtual Scroll 100k+</span>
+          <span class="hero-pill">Filter Popup DevExpress-style</span>
+          <span class="hero-pill">Lookup Array + API</span>
+          <span class="hero-pill">QueryBuilder AND/OR</span>
+          <span class="hero-pill">ApexForm + Cascade</span>
+          <span class="hero-pill">State Persistence</span>
+          <span class="hero-pill">Dark Mode</span>
+          <span class="hero-pill">TypeSystem</span>
+          <span class="hero-pill">ValidationEngine</span>
+        </div>
+        <div class="hero-files">
+          <span class="file-badge">DataSource.js</span>
+          <span class="file-badge">TypeSystem.js</span>
+          <span class="file-badge">StateManager.js</span>
+          <span class="file-badge">ValidationEngine.js</span>
+          <span class="file-badge">ApexGrid.js</span>
+          <span class="file-badge">ApexForm.js</span>
+          <span class="file-badge">QueryBuilder.js</span>
+          <span class="file-badge">VirtualScroll.js</span>
+          <span class="file-badge">Editors.js</span>
+          <span class="file-badge">theme.css</span>
+          <span class="file-badge">form.css</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── GRID CƠ BẢN ───────────────────── -->
+    <section class="section" id="grid-basic">
+      <div class="section-head">
+        <div class="section-title"><span class="section-icon">📋</span>Grid cơ bản</div>
+        <div class="section-desc">Sort, filter row, filter popup, edit inline, add/delete, export CSV. Giữ <strong>Shift</strong> khi click tiêu đề cột để sắp xếp nhiều cột cùng lúc, hoặc bật <code>allowMultiSort</code> bên dưới để click thường cũng cộng dồn.</div>
+        <label style="display:inline-flex;align-items:center;gap:7px;margin-top:8px;font-size:12.5px;color:var(--apx-text-secondary,#475569);cursor:pointer;user-select:none">
+          <input type="checkbox" id="toggle-multisort" style="width:15px;height:15px;accent-color:#2563eb;margin:0">
+          allowMultiSort <span style="opacity:.65">(click thường cũng multi-sort, không cần giữ Shift)</span>
+        </label>
+      </div>
+      <div id="grid-main"></div>
+      
+      <!-- API Demo Buttons -->
+      <div class="card mt-6">
+        <div class="card__header">
+          <h2 class="card__title">ApexGrid API Demo</h2>
+          <p class="card__subtitle">Test các methods của ApexGrid</p>
+        </div>
+        <div class="card__body">
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; margin-bottom: 15px;">
+            <!-- Data Methods -->
+            <button class="apx-btn apx-btn-ghost" onclick="demoGetData()">📊 getData()</button>
+            <button class="apx-btn apx-btn-ghost" onclick="demoGetSelectedRows()">✓ getSelectedRows()</button>
+            <button class="apx-btn apx-btn-ghost" onclick="demoGetRow()">🔍 getRow(key)</button>
+            
+            <!-- Selection Methods -->
+            <button class="apx-btn apx-btn-primary" onclick="demoSelectRow()">👆 selectRow(key)</button>
+            <button class="apx-btn apx-btn-primary" onclick="demoSelectAll()">✓ selectAll()</button>
+            <button class="apx-btn apx-btn-ghost" onclick="demoDeselectRow()">👆 deselectRow(key)</button>
+            <button class="apx-btn apx-btn-ghost" onclick="demoDeselectAll()">✕ deselectAll()</button>
+            
+            <!-- Filter Methods -->
+            <button class="apx-btn apx-btn-success" onclick="demoSetFilter()">🔎 setFilter(value)</button>
+            <button class="apx-btn apx-btn-ghost" onclick="demoClearFilter()">🧹 clearFilter()</button>
+            <button class="apx-btn apx-btn-ghost" onclick="demoClearFilters()">🧹 clearFilters()</button>
+            
+            <!-- Row Methods -->
+            <button class="apx-btn apx-btn-danger" onclick="demoDeleteRow()">🗑 deleteRow(key)</button>
+            <button class="apx-btn apx-btn-add" onclick="demoAddRow()">+ addRow(data)</button>
+            <button class="apx-btn apx-btn-primary" onclick="demoUpdateRow()">✏ updateRow(key, data)</button>
+            
+            <!-- Navigation -->
+            <button class="apx-btn apx-btn-ghost" onclick="demoGoToPage(2)">📄 goToPage(2)</button>
+            <button class="apx-btn apx-btn-ghost" onclick="demoReload()">↻ reload()</button>
+            
+            <!-- setData -->
+            <button class="apx-btn apx-btn-ghost" onclick="demoSetData()">📋 setData(rows)</button>
+          </div>
+          
+          <!-- Performance Test Section -->
+          <div style="border-top: 1px solid var(--apx-border); padding-top: 15px; margin-top: 10px;">
+            <h4 style="margin-bottom: 10px; font-size: 13px; font-weight: 600; color: var(--apx-text-primary);">⚡ Performance Test - 100,000 Records</h4>
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px;">
+              <button class="apx-btn apx-btn-add" onclick="load100kRecords()">🚀 Load 100k Records</button>
+              <button class="apx-btn apx-btn-ghost" onclick="loadNormalRecords()">📋 Load Normal (18 records)</button>
+            </div>
+            <div id="perf-status" style="margin-top: 10px; font-size: 12px; color: var(--apx-text-secondary);"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── FORM EDIT MODE ──────────────────── -->
+    <section class="section" id="grid-form-edit">
+      <div class="section-head">
+        <div class="section-title"><span class="section-icon">📝</span>Form Edit Mode</div>
+        <div class="section-desc">Sử dụng <code>editType: 'form'</code> để hiển thị dialog form khi click sửa thay vì edit inline.</div>
+      </div>
+      <div class="card">
+        <div class="card-head">
+          <span class="card-title">Form Edit Dialog Demo</span>
+          <span class="card-tag">editType: 'form'</span>
+        </div>
+        <div class="card-body" style="padding:0">
+          <div id="grid-form-edit-demo"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── ROW STYLING THEO ĐIỀU KIỆN ────── -->
+    <section class="section" id="grid-rowstyle">
+      <div class="section-head">
+        <div class="section-title"><span class="section-icon">🎨</span>Row Styling theo điều kiện</div>
+        <div class="section-desc">
+          Dùng <code>rowStyle(row, key, idx)</code> để tô màu nền cả dòng theo dữ liệu — nhận về CSS string hoặc style object.
+          Có thể kết hợp <code>rowClassName(row, key, idx)</code> nếu muốn gắn class CSS tự viết thay vì style trực tiếp.
+          Màu được áp cho <strong>toàn bộ dòng</strong>, kể cả các cột đóng băng (checkbox, số dòng, action).
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-head">
+          <span class="card-title">Trạng thái nhân viên → màu dòng (active: xanh, paused: vàng, closed: đỏ)</span>
+          <span class="card-tag">rowStyle</span>
+        </div>
+        <div class="card-body" style="padding:0">
+          <div id="grid-rowstyle-demo"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── AUTOCOMPLETE ──────────────────── -->
+    <section class="section" id="editor-autocomplete">
+      <div class="section-head">
+        <div class="section-title"><span class="section-icon">⌨️</span>AutoComplete (kết hợp ComboBox)</div>
+        <div class="section-desc">
+          Gõ trực tiếp vào ô để lọc droplist (contains / startsWith / regex). Không khớp mục nào →
+          droplist hiện nút <strong>"Thêm mới"</strong> để submit giá trị vừa gõ thành 1 item mới, tự thêm vào danh sách và chọn luôn.
+        </div>
+        <details class="manual-box">
+          <summary>📖 Hướng dẫn setup &amp; giải thích option</summary>
+          <div class="manual-body">
+            <pre><code>new ApexGridV2.AutoComplete('#el', {
+  dataSource: employees,       // mảng local, hoặc URL string, hoặc lookup object
+  valueExpr: 'id',
+  displayExpr: 'name',
+  searchMode: 'contains',      // 'contains' | 'startsWith' | 'regex'
+  maxSuggestions: 50,          // giới hạn số dòng render (0 = không giới hạn) — bắt buộc để an toàn với dataset lớn
+  allowCustomValue: true,      // cho phép "Thêm mới" khi không khớp
+  onCustomValueAdd: (query) => ({ id: Date.now(), name: query }), // có thể trả Promise (gọi API)
+  onItemInserted: (item) => {},
+  onValueChanged: (e) => {},
+});</code></pre>
+            <table class="manual-table">
+              <tr><td><code>searchMode</code></td><td>contains/startsWith lọc theo chuỗi con; regex dùng <code>new RegExp(query,'i')</code>, tự fallback contains nếu regex nhập sai cú pháp</td></tr>
+              <tr><td><code>maxSuggestions</code></td><td>chỉ render tối đa N dòng khớp đầu tiên ra DOM — quan trọng khi dataSource lớn (xem mục Stress Test bên dưới)</td></tr>
+              <tr><td>IME (bộ gõ tiếng Việt)</td><td>tự nhận biết <code>compositionstart/compositionend</code>, chặn Enter xử lý khi đang gõ dở để tránh nối chuỗi kiểu "Anan"</td></tr>
+            </table>
+          </div>
+        </details>
+      </div>
+      <div class="card">
+        <div class="card-head">
+          <span class="card-title">Tìm / thêm nhanh nhân viên (searchMode: contains — thử "an", "^Trần", "Nam$" ở mode regex)</span>
+          <span class="card-tag">AutoComplete</span>
+        </div>
+        <div class="card-body">
+          <div id="ac-demo-1" style="max-width:320px"></div>
+          <div id="ac-demo-1-log" style="margin-top:10px;font-size:12.5px;color:var(--apx-text-muted)"></div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:16px">
+        <div class="card-head">
+          <span class="card-title">Cột "Zone" tự gợi ý theo dữ liệu bảng hiện có (không cần bảng lookup)</span>
+          <span class="card-tag">editorOptions.deriveFromColumn</span>
+        </div>
+        <div class="card-body">
+          <div class="demo-lbl" style="margin-bottom:8px">
+            Bấm nút bút chì để sửa 1 dòng rồi gõ vào cột <strong>Zone</strong>: gõ <code>zone1</code> — nếu zone đó đã
+            có ở dòng khác trong bảng thì droplist gợi ý ngay để chọn lại (không tạo trùng nghĩa: cùng chữ hoa/thường
+            khác nhau vẫn được coi là 1 zone); gõ 1 tên chưa từng xuất hiện (vd <code>zone9</code>) thì hiện nút
+            "Thêm mới" để tạo zone đó luôn. Toàn bộ danh sách gợi ý được tính lại từ <code>allData</code> của chính
+            grid này mỗi lần mở ô edit — không khai <code>dataSource</code>/<code>lookup</code> tĩnh nào cả.
+          </div>
+          <div id="grid-zone-derive"></div>
+          <details class="manual-box" style="margin-top:12px">
+            <summary>📖 Cách khai báo</summary>
+            <div class="manual-body">
+              <pre><code>columns: [
+  { field:'name', caption:'Máy' },
+  { field:'group', caption:'Zone', editorType:'autocomplete',
+    editorOptions: {
+      deriveFromColumn: true,   // hoặc deriveFromField:'otherField' nếu muốn gợi ý từ 1 field KHÁC field đang sửa
+      placeholder: 'Nhập zone...',
+      allowCustomValue: true,  // mặc định true — gõ chưa có thì cho thêm mới
+    }
+  },
+]</code></pre>
+              <table class="manual-table">
+                <tr><td><code>deriveFromColumn: true</code></td><td>Lấy list gợi ý = các giá trị duy nhất hiện có của <em>chính field đang sửa</em>, quét trong <code>this._state.allData</code> (toàn bộ dữ liệu grid, không chỉ trang đang xem)</td></tr>
+                <tr><td><code>deriveFromField: 'x'</code></td><td>Giống trên nhưng lấy từ field <code>x</code> khác, phòng trường hợp cột hiển thị và field nguồn không trùng nhau</td></tr>
+                <tr><td>So khớp không phân hoa/thường</td><td>"Zone1" và "zone1" được coi là cùng 1 giá trị — giữ nguyên cách viết xuất hiện đầu tiên trong dữ liệu</td></tr>
+                <tr><td>Không có bảng lookup riêng</td><td>Khác <code>col.lookup</code> (danh sách tĩnh khai sẵn) — danh sách này tự "sống" theo dữ liệu, gõ thêm zone mới ở dòng này thì dòng khác sửa sau sẽ thấy ngay</td></tr>
+              </table>
+            </div>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── STRESS TEST 100K ──────────────── -->
+    <section class="section" id="stress-test">
+      <div class="section-head">
+        <div class="section-title"><span class="section-icon">🧪</span>Stress Test — 100.000 bản ghi</div>
+        <div class="section-desc">
+          Kiểm tra hiệu năng DataGrid / ComboBox / AutoComplete với tập dữ liệu lớn. Không tự chạy khi tải trang
+          (tránh làm chậm các demo khác) — bấm nút bên dưới để sinh dữ liệu và khởi tạo. Thời gian từng bước được ghi ở
+          <strong>Log Panel</strong> (góc dưới phải màn hình).
+        </div>
+        <details class="manual-box">
+          <summary>📖 Vì sao cần <code>maxSuggestions</code> / virtual scroll với dataset lớn?</summary>
+          <div class="manual-body">
+            <p>Gõ 1 ký tự phổ biến trên tập 100.000 dòng có thể khớp hàng nghìn kết quả. Nếu render hết ra DOM
+            (hàng nghìn thẻ <code>&lt;div&gt;</code> cùng lúc), trình duyệt sẽ giật/treo tạm thời. Cách xử lý:</p>
+            <ul>
+              <li><strong>DataGrid</strong>: đã có phân trang + virtual scroll sẵn (xem mục "Virtual Scroll 50k") — chỉ render các dòng đang hiển thị trong viewport.</li>
+              <li><strong>ComboBox</strong>: đã có virtual scroll cho droplist (render theo scroll position, giống DataGrid).</li>
+              <li><strong>AutoComplete</strong>: đơn giản hơn — giới hạn cứng <code>maxSuggestions</code> (mặc định 50), kèm dòng "+X kết quả khác" gợi ý gõ thêm để thu hẹp.</li>
+            </ul>
+          </div>
+        </details>
+      </div>
+      <div class="card">
+        <div class="card-head">
+          <span class="card-title">Sinh 100.000 bản ghi &amp; khởi tạo 3 widget</span>
+          <span class="card-tag">Stress Test</span>
+        </div>
+        <div class="card-body">
+          <button id="stress-run-btn" class="apx-btn apx-btn-add">▶ Chạy stress test (100.000 dòng)</button>
+          <button id="stress-reset-btn" class="apx-btn apx-btn-ghost" style="display:none">↻ Reset</button>
+          <div id="stress-status" style="margin-top:10px;font-size:13px;color:var(--apx-text-muted)"></div>
+        </div>
+      </div>
+      <div class="card" style="margin-top:16px">
+        <div class="card-head"><span class="card-title">DataGrid (100k, virtual scroll)</span></div>
+        <div class="card-body" style="padding:0"><div id="stress-grid"></div></div>
+      </div>
+      <div class="card" style="margin-top:16px">
+        <div class="card-head"><span class="card-title">ComboBox (100k)</span></div>
+        <div class="card-body"><div id="stress-combobox" style="max-width:320px"></div></div>
+      </div>
+      <div class="card" style="margin-top:16px">
+        <div class="card-head"><span class="card-title">AutoComplete (100k, maxSuggestions: 50)</span></div>
+        <div class="card-body"><div id="stress-autocomplete" style="max-width:320px"></div></div>
+      </div>
+    </section>
+
+    <!-- ── FEATURE KEYS ──────────────────── -->
+    <section class="section" id="grid-featurekeys">
+      <div class="section-head">
+        <div class="section-title"><span class="section-icon">🔑</span>Feature Keys</div>
+        <div class="section-desc">Grid read-only — tắt edit/add/delete/search/export/filterPopup. Chỉ giữ sort + text filter.</div>
+      </div>
+      <div class="card">
+        <div class="card-head">
+          <span class="card-title">Grid chỉ xem (allowEditing: false, allowAdding: false...)</span>
+          <span class="card-tag">Feature Keys</span>
+        </div>
+        <div class="card-body" style="padding:0">
+          <div id="grid-readonly"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── REMOTE ───────────────────────── -->
+    <section class="section" id="grid-remote">
+      <div class="section-head">
+        <div class="section-title"><span class="section-icon">🌐</span>Remote DataSource</div>
+        <div class="section-desc">Lookup users từ JSONPlaceholder API, hiển thị trong grid.</div>
+      </div>
+      <div class="card">
+        <div class="card-head">
+          <span class="card-title">Grid từ API (JSONPlaceholder)</span>
+          <span class="card-tag">Remote</span>
+        </div>
+        <div class="card-body" style="padding:0">
+          <div id="grid-remote-inner"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── MASTER/DETAIL ────────────────── -->
+    <section class="section" id="grid-masterdetail">
+      <div class="section-head">
+        <div class="section-title"><span class="section-icon">📂</span>Master/Detail</div>
+        <div class="section-desc">Bấm ▶ trên từng dòng để mở sub-table lịch sử công tác. Animate open/close, single expand mode.</div>
+      </div>
+      <div class="card">
+        <div class="card-head">
+          <span class="card-title">Master/Detail Grid</span>
+          <span class="card-tag">Expand/Collapse</span>
+        </div>
+        <div class="card-body" style="padding:0">
+          <div id="grid-md"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── COLUMN CHOOSER ───────────────── -->
+    <section class="section" id="grid-columnchooser">
+      <div class="section-head">
+        <div class="section-title"><span class="section-icon">⊞</span>Column Chooser</div>
+        <div class="section-desc">Bấm <strong>⊞ Chọn cột</strong> trên toolbar → dialog drag-drop để bật/tắt và sắp xếp lại cột. Lưu vào localStorage.</div>
+      </div>
+      <div class="card">
+        <div class="card-head">
+          <span class="card-title">Column Chooser Demo</span>
+          <span class="card-tag">Drag & Drop</span>
+        </div>
+        <div class="card-body" style="padding:0">
+          <div id="grid-cc"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── VIRTUAL SCROLL ───────────────── -->
+    <section class="section" id="grid-virtualscroll">
+      <div class="section-head">
+        <div class="section-title"><span class="section-icon">⚡</span>Virtual Scroll — 50,000 dòng</div>
+        <div class="section-desc">Chỉ render ~20 hàng trong viewport. Tạo 50k rows rồi cuộn mượt mà.</div>
+      </div>
+      <div class="card">
+        <div class="card-head">
+          <span class="card-title">Virtual Scroll Demo</span>
+          <div style="display:flex;gap:7px">
+            <button class="apx-btn apx-btn-add" id="vs-gen">⚡ Generate 50k rows</button>
+            <button class="apx-btn apx-btn-ghost" id="vs-jump">→ Jump to row 25,000</button>
+          </div>
+        </div>
+        <div id="grid-vs" style="height:400px"></div>
+      </div>
+
+      <div class="card" style="margin-top:16px">
+        <div class="card-head">
+          <span class="card-title">VirtualScroll độc lập (không qua ApexGrid)</span>
+          <span class="card-tag">VirtualScroll</span>
+        </div>
+        <div class="card-body">
+          <div class="demo-lbl" style="margin-bottom:8px">Dùng trực tiếp <code>VirtualScroll</code> lên 1 div bất kỳ (list tuỳ ý, không phải bảng) — engine chỉ lo tính toán <code>startIdx</code>/<code>endIdx</code> theo scroll, việc render HTML hoàn toàn do <code>renderFn</code> tự quyết định.</div>
+          <div id="vs-standalone" style="height:260px;border:1px solid var(--apx-border);border-radius:8px"></div>
+          <div style="display:flex;gap:8px;margin-top:10px">
+            <button class="apx-btn apx-btn-ghost" id="vs-standalone-jump">→ scrollToRow(10000)</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── CHARTS ───────────────────────── -->
+    <section class="section" id="grid-charts">
+      <div class="section-head">
+        <div class="section-title"><span class="section-icon">📊</span>Charts — SVG Charts</div>
+        <div class="section-desc">Metric cards với sparkline, Donut chart, Mini Bar Chart. Thuần SVG, zero dependency, animated.</div>
+      </div>
+      <div id="chart-panel"></div>
+      
+      <div class="card" style="margin-top:16px">
+        <div class="card-head"><span class="card-title">Sparkline trong Grid cell</span></div>
+        <div class="card-body" style="padding:0">
+          <div id="grid-spark"></div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:16px">
+        <div class="card-head"><span class="card-title">DonutChart & MiniBarChart độc lập</span><span class="card-tag">DonutChart · MiniBarChart</span></div>
+        <div class="card-body">
+          <div class="demo-lbl" style="margin-bottom:8px">Dùng trực tiếp — không cần lồng trong <code>ChartPanel</code>.</div>
+          <div class="demo-row">
+            <div class="demo-col">
+              <div class="demo-lbl">DonutChart — tỉ lệ trạng thái máy</div>
+              <div id="donut-standalone"></div>
+            </div>
+            <div class="demo-col">
+              <div class="demo-lbl">MiniBarChart — sản lượng theo Line (grouped)</div>
+              <div id="minibar-standalone"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── TREELIST (Tier 4) ─────────────── -->
+    <section class="section" id="treelist-demo">
+      <div class="section-head">
+        <div class="section-title"><span class="section-icon">🌳</span>TreeList</div>
+        <div class="section-desc">Thay <code>dxTreeList</code>. <code>class TreeList extends ApexGrid</code> — kế thừa toàn bộ sort/filter/search/edit có sẵn, chỉ thêm logic mở/đóng theo <code>parentIdField</code>. Dữ liệu mẫu: Zone → Line → Buffer (đúng cấu trúc phân cấp trong AGV monitor).</div>
+      </div>
+      <div class="card">
+        <div class="card-head"><span class="card-title">Zone / Line / Buffer</span><span class="card-tag">TreeList</span></div>
+        <div class="card-body" style="padding:0">
+          <div id="treelist-demo-1"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── FORM ─────────────────────────── -->
+    <section class="section" id="form-demo">
+      <div class="section-head">
+        <div class="section-title"><span class="section-icon">📝</span>ApexForm đầy đủ</div>
+        <div class="section-desc">2-cột layout, grouping, validation summary, tất cả editor types.</div>
+      </div>
+      <div class="form-card">
+        <div class="form-card-head">
+          <div class="form-card-title">📝 Hồ sơ nhân viên</div>
+        </div>
+        <div class="form-card-body">
+          <div id="form-employee"></div>
+        </div>
+        <div class="form-card-foot">
+          <button class="apx-btn apx-btn-add" id="btn-form-save">✓ Lưu hồ sơ</button>
+          <button class="apx-btn apx-btn-ghost" id="btn-form-reset">↺ Reset</button>
+          <button class="apx-btn apx-btn-ghost" id="btn-form-get">{ } Lấy dữ liệu</button>
+        </div>
+      </div>
+      <div style="margin-top:12px">
+        <div class="demo-lbl" style="margin-bottom:6px">Form data output</div>
+        <div class="result-json" id="form-result">— Bấm "Lấy dữ liệu" hoặc "Lưu hồ sơ" —</div>
+      </div>
+    </section>
+
+    <!-- ── CASCADE ──────────────────────── -->
+    <section class="section" id="form-cascade">
+      <div class="section-head">
+        <div class="section-title"><span class="section-icon">⛓</span>Cascade ComboBox</div>
+        <div class="section-desc">Tỉnh/Thành → Quận/Huyện → Phường/Xã. Chọn cấp trên tự động load cấp dưới.</div>
+      </div>
+      <div class="card">
+        <div class="card-head"><span class="card-title">Địa chỉ 3 cấp</span><span class="card-tag">Cascade</span></div>
+        <div class="card-body">
+          <div id="form-cascade"></div>
+          <div style="margin-top:14px">
+            <div class="demo-lbl" style="margin-bottom:5px">Kết quả chọn</div>
+            <div class="out-box accent" id="cascade-out">—</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── QUERY BUILDER ────────────────── -->
+    <section class="section" id="qb-demo">
+      <div class="section-head">
+        <div class="section-title"><span class="section-icon">🔍</span>QueryBuilder</div>
+        <div class="section-desc">Bộ lọc nâng cao kiểu DevExpress/Jira — nhóm AND/OR lồng nhau, undo/redo, xóa từng điều kiện.</div>
+      </div>
+      <div class="qb-wrap">
+        <div id="query-builder"></div>
+      </div>
+      <div>
+        <div class="demo-lbl" style="margin-bottom:5px">Filter JSON output</div>
+        <div class="result-json" id="qb-result">— Thêm điều kiện để xem kết quả —</div>
+      </div>
+    </section>
+
+    <!-- ── EDITORS ──────────────────────── -->
+    <section class="section" id="editors-demo">
+      <div class="section-head">
+        <div class="section-title"><span class="section-icon">✏</span>Editors — TextBox, NumberBox</div>
+        <div class="section-desc">Standalone editors với mask, validation, spin buttons, currency format.</div>
+      </div>
+      <div class="card">
+        <div class="card-head"><span class="card-title">TextBox & NumberBox variants</span></div>
+        <div class="card-body">
+          <div class="demo-row">
+            <div class="demo-col">
+              <div class="demo-lbl">TextBox default</div>
+              <div id="ed-tb1" class="apx-editor-wrap"></div>
+            </div>
+            <div class="demo-col">
+              <div class="demo-lbl">Với mask (SĐT)</div>
+              <div id="ed-tb2" class="apx-editor-wrap"></div>
+            </div>
+            <div class="demo-col">
+              <div class="demo-lbl">Password + toggle</div>
+              <div id="ed-tb3" class="apx-editor-wrap"></div>
+            </div>
+          </div>
+          <div class="demo-row">
+            <div class="demo-col">
+              <div class="demo-lbl">NumberBox (step 1, min 0)</div>
+              <div id="ed-nb1" class="apx-editor-wrap"></div>
+            </div>
+            <div class="demo-col">
+              <div class="demo-lbl">Currency VND</div>
+              <div id="ed-nb2" class="apx-editor-wrap"></div>
+            </div>
+            <div class="demo-col">
+              <div class="demo-lbl">Live value</div>
+              <div class="out-box accent" id="ed-out">—</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── COMBOBOX ─────────────────────── -->
+    <section class="section" id="combobox-demo">
+      <div class="section-head">
+        <div class="section-title"><span class="section-icon">▾</span>ComboBox — Single & Multi Select</div>
+        <div class="section-desc">Dropdown với search, item template, API lookup, keyboard navigation. Hỗ trợ <strong>Single Select</strong> và <strong>Multi Select với Checkbox</strong>.</div>
+      </div>
+      
+      <!-- Performance Test Buttons -->
+      <div class="card mb-6">
+        <div class="card-head">
+          <span class="card-title">⚡ ComboBox Performance Test</span>
+          <span class="card-tag">10,000 items</span>
+        </div>
+        <div class="card-body">
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px;">
+            <button class="apx-btn apx-btn-add" onclick="loadComboBox10k()">🚀 Load 10k Items</button>
+            <button class="apx-btn apx-btn-ghost" onclick="loadComboBoxNormal()">📋 Load Normal (8 items)</button>
+          </div>
+          <div id="cb-perf-status" style="margin-top: 10px; font-size: 12px; color: var(--apx-text-secondary);"></div>
+        </div>
+      </div>
+
+      <!-- Single ComboBox -->
+      <div class="card">
+        <div class="card-head"><span class="card-title">1️⃣ Single ComboBox (Chọn đơn)</span><span class="card-tag">multiSelect: false</span></div>
+        <div class="card-body">
+          <div class="demo-row">
+            <div class="demo-col">
+              <div class="demo-lbl">Chọn Line (Single)</div>
+              <div id="cb-single" class="apx-editor-wrap" style="position:relative"></div>
+            </div>
+            <div class="demo-col">
+              <div class="demo-lbl">Giá trị đã chọn</div>
+              <div class="out-box accent" id="cb-single-out">—</div>
+            </div>
+          </div>
+          <div style="margin-top:12px">
+            <div class="demo-lbl" style="margin-bottom:5px">Event Log</div>
+            <div class="event-log" id="cb-single-log" style="min-height:80px">—</div>
+          </div>
+        </div>
+      </div>
+      
+      <!-- Multi ComboBox -->
+      <div class="card" style="margin-top:16px">
+        <div class="card-head"><span class="card-title">2️⃣ Multi ComboBox (Chọn nhiều với Checkbox)</span><span class="card-tag">multiSelect: true</span></div>
+        <div class="card-body">
+          <div class="demo-row">
+            <div class="demo-col">
+              <div class="demo-lbl">Chọn nhiều Line (Multi)</div>
+              <div id="cb-multi" class="apx-editor-wrap" style="position:relative"></div>
+            </div>
+            <div class="demo-col">
+              <div class="demo-lbl">Kết quả</div>
+              <div class="out-box accent" id="cb-multi-out">—</div>
+            </div>
+          </div>
+          <div style="margin-top:12px">
+            <div class="demo-lbl" style="margin-bottom:5px">Event Log</div>
+            <div class="event-log" id="cb-multi-log" style="min-height:100px">—</div>
+          </div>
+        </div>
+      </div>
+      
+      <!-- Original demos -->
+      <div class="card" style="margin-top:16px">
+        <div class="card-head"><span class="card-title">3️⃣ ComboBox variants</span></div>
+        <div class="card-body">
+          <div class="demo-row">
+            <div class="demo-col">
+              <div class="demo-lbl">Local array (deprecated)</div>
+              <div id="cb-local" class="apx-editor-wrap" style="position:relative"></div>
+            </div>
+            <div class="demo-col">
+              <div class="demo-lbl">With flag template</div>
+              <div id="cb-country" class="apx-editor-wrap" style="position:relative"></div>
+            </div>
+            <div class="demo-col">
+              <div class="demo-lbl">Selected value</div>
+              <div class="out-box" id="cb-out">—</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── TAGBOX ─────────────────────────── -->
+    <section class="section" id="tagbox-demo">
+      <div class="section-head">
+        <div class="section-title"><span class="section-icon">🏷</span>TagBox — Multi-select với chip</div>
+        <div class="section-desc">Thay thế <code>dxTagBox</code>. Về bản chất là <code>ComboBox</code> ở chế độ <code>multiSelect + liveUpdate</code> — value (mảng) và <code>onValueChanged</code> bắn ngay khi tick, không cần nút "Áp dụng".</div>
+      </div>
+      <div class="card">
+        <div class="card-head"><span class="card-title">Chọn nhiều AGV (locked by)</span><span class="card-tag">TagBox</span></div>
+        <div class="card-body">
+          <div class="demo-row">
+            <div class="demo-col">
+              <div class="demo-lbl">Chọn AGV</div>
+              <div id="tagbox-demo-1" class="apx-editor-wrap" style="position:relative"></div>
+            </div>
+            <div class="demo-col">
+              <div class="demo-lbl">Giá trị (mảng)</div>
+              <div class="out-box accent" id="tagbox-demo-1-out">—</div>
+            </div>
+          </div>
+          <div style="margin-top:12px">
+            <div class="demo-lbl" style="margin-bottom:5px">Event Log (onValueChanged bắn tức thì mỗi lần tick)</div>
+            <div class="event-log" id="tagbox-demo-1-log" style="min-height:80px">—</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── POPUP ──────────────────────────── -->
+    <section class="section" id="popup-demo">
+      <div class="section-head">
+        <div class="section-title"><span class="section-icon">🪟</span>Popup</div>
+        <div class="section-desc">Thay thế <code>dxPopup</code>. Modal có kéo thả, toolbar top/bottom, đóng khi click ra ngoài hoặc bấm Esc.</div>
+      </div>
+      <div class="card">
+        <div class="card-head"><span class="card-title">Popup nhập Barcode</span><span class="card-tag">ApexPopup</span></div>
+        <div class="card-body">
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button class="apx-btn apx-btn-add" id="btn-open-popup">🪟 Mở Popup (dragEnabled)</button>
+            <button class="apx-btn apx-btn-ghost" id="btn-open-popup-2">🪟 Mở Popup (không title, closeOnOutsideClick)</button>
+          </div>
+          <div class="out-box" style="margin-top:12px" id="popup-demo-out">—</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── TABPANEL ───────────────────────── -->
+    <section class="section" id="tabpanel-demo">
+      <div class="section-head">
+        <div class="section-title"><span class="section-icon">📑</span>TabPanel</div>
+        <div class="section-desc">Thay thế <code>dxTabPanel</code>. Mỗi tab chỉ render (<code>itemTemplate</code>) đúng <strong>1 lần</strong> khi được chọn lần đầu, sau đó cache lại — quan trọng khi mỗi tab chứa cả 1 <code>ApexGrid</code> nặng.</div>
+      </div>
+      <div class="card">
+        <div class="card-head"><span class="card-title">AGV Settings — nhiều tab, mỗi tab 1 grid nhỏ</span><span class="card-tag">ApexTabPanel</span></div>
+        <div class="card-body">
+          <div id="tabpanel-demo-1"></div>
+          <div class="out-box" style="margin-top:12px" id="tabpanel-demo-out">—</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── SCROLLVIEW ─────────────────────── -->
+    <section class="section" id="scrollview-demo">
+      <div class="section-head">
+        <div class="section-title"><span class="section-icon">📜</span>ScrollView</div>
+        <div class="section-desc">Thay <code>dxScrollView</code>. Đa số trường hợp chỉ cần class CSS <code>.apx-scroll-view</code> (overflow:auto) — <code>new ScrollView(...)</code> chỉ cần khi muốn API <code>scrollTo()</code>/sự kiện <code>onReachBottom</code> (infinite scroll).</div>
+      </div>
+      <div class="card">
+        <div class="card-head"><span class="card-title">Danh sách dài — tự tải thêm khi chạm đáy</span><span class="card-tag">ScrollView</span></div>
+        <div class="card-body">
+          <div id="scrollview-demo-1" class="apx-scroll-view" style="height:200px;border:1px solid var(--apx-border);border-radius:8px;padding:8px"></div>
+          <div class="out-box" style="margin-top:10px" id="scrollview-demo-out">Cuộn xuống đáy để tải thêm...</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── DATEBOX ────────────────────────── -->
+    <section class="section" id="datebox-demo">
+      <div class="section-head">
+        <div class="section-title"><span class="section-icon">📅</span>DateBox</div>
+        <div class="section-desc">Thay <code>dxDateBox</code>. Hỗ trợ <code>date</code> / <code>datetime</code> / <code>time</code>, lịch tự vẽ (không dùng UI gốc trình duyệt) — trước đây chỉ dùng được bên trong <code>ApexForm</code>, giờ dùng độc lập được ở bất kỳ đâu.</div>
+      </div>
+      <div class="card">
+        <div class="card-body">
+          <div class="demo-row">
+            <div class="demo-col">
+              <div class="demo-lbl">type: 'date'</div>
+              <div id="datebox-demo-1"></div>
+            </div>
+            <div class="demo-col">
+              <div class="demo-lbl">type: 'datetime'</div>
+              <div id="datebox-demo-2"></div>
+            </div>
+            <div class="demo-col">
+              <div class="demo-lbl">type: 'time'</div>
+              <div id="datebox-demo-3"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── RADIOGROUP / SWITCH ────────────── -->
+    <section class="section" id="radiogroup-demo">
+      <div class="section-head">
+        <div class="section-title"><span class="section-icon">🔘</span>RadioGroup, Switch</div>
+        <div class="section-desc">Thay <code>dxRadioGroup</code>/<code>dxSwitch</code>. <code>RadioGroup</code> là <code>input[type=radio]</code> chuẩn (khác <code>MultiSwitch</code> — segmented button, không có tương đương DevExpress trực tiếp).</div>
+      </div>
+      <div class="card">
+        <div class="card-body">
+          <div class="demo-row">
+            <div class="demo-col">
+              <div class="demo-lbl">RadioGroup (vertical)</div>
+              <div id="radiogroup-demo-1"></div>
+            </div>
+            <div class="demo-col">
+              <div class="demo-lbl">Switch</div>
+              <div id="switch-demo-1" style="max-width:140px"></div>
+            </div>
+          </div>
+          <div class="out-box" style="margin-top:10px" id="radiogroup-demo-out">—</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── CHECKBOX / TEXTAREA (standalone) ── -->
+    <section class="section" id="checkbox-textarea-demo">
+      <div class="section-head">
+        <div class="section-title"><span class="section-icon">☑</span>CheckBox, TextArea</div>
+        <div class="section-desc">Thay <code>dxCheckBox</code>/<code>dxTextArea</code>. Trước đây 2 editor này chỉ xuất hiện lồng trong <code>ApexForm</code> (qua <code>editorType</code>) — đây là demo API độc lập, đầy đủ options.</div>
+      </div>
+      <div class="card">
+        <div class="card-body">
+          <div class="demo-row">
+            <div class="demo-col">
+              <div class="demo-lbl">CheckBox</div>
+              <div id="checkbox-demo-1" class="apx-editor-wrap"></div>
+            </div>
+            <div class="demo-col">
+              <div class="demo-lbl">CheckBox (disabled)</div>
+              <div id="checkbox-demo-2" class="apx-editor-wrap"></div>
+            </div>
+          </div>
+          <div class="demo-row" style="margin-top:14px">
+            <div class="demo-col" style="flex:2">
+              <div class="demo-lbl">TextArea (autoResize, maxLength + counter, validation required)</div>
+              <div id="textarea-demo-1" class="apx-editor-wrap"></div>
+            </div>
+            <div class="demo-col">
+              <div class="demo-lbl">Giá trị hiện tại</div>
+              <div class="out-box accent" id="checkbox-textarea-out">—</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── RANGESLIDER ────────────────────── -->
+    <section class="section" id="rangeslider-demo">
+      <div class="section-head">
+        <div class="section-title"><span class="section-icon">🎚</span>RangeSlider</div>
+        <div class="section-desc">Thay <code>dxRangeSlider</code>. Kéo 2 handle để chọn khoảng giá trị.</div>
+      </div>
+      <div class="card">
+        <div class="card-body">
+          <div id="rangeslider-demo-1" style="max-width:420px"></div>
+          <div class="out-box" style="margin-top:16px" id="rangeslider-demo-out">—</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── DROPDOWNBOX ────────────────────── -->
+    <section class="section" id="dropdownbox-demo">
+      <div class="section-head">
+        <div class="section-title"><span class="section-icon">📦</span>DropDownBox</div>
+        <div class="section-desc">Thay <code>dxDropDownBox</code>. Dropdown chứa nội dung tự do (<code>contentTemplate</code>) — khác <code>ComboBox</code> ở chỗ không giới hạn là 1 list.</div>
+      </div>
+      <div class="card">
+        <div class="card-body">
+          <div id="dropdownbox-demo-1" style="max-width:320px"></div>
+          <div class="out-box" style="margin-top:10px" id="dropdownbox-demo-out">—</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── LOOKUP ─────────────────────────── -->
+    <section class="section" id="lookup-demo">
+      <div class="section-head">
+        <div class="section-title"><span class="section-icon">🔍</span>Lookup</div>
+        <div class="section-desc">Thay <code>dxLookup</code>. Bấm vào ô sẽ mở 1 popup toàn phần có tìm kiếm — khác <code>ComboBox</code> ở chỗ không phải dropdown inline, phù hợp danh sách dài/mobile.</div>
+      </div>
+      <div class="card">
+        <div class="card-body">
+          <div id="lookup-demo-1" style="max-width:320px"></div>
+          <div class="out-box" style="margin-top:10px" id="lookup-demo-out">—</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── VALIDATIONSUMMARY ──────────────── -->
+    <section class="section" id="validationsummary-demo">
+      <div class="section-head">
+        <div class="section-title"><span class="section-icon">⚠️</span>ValidationSummary</div>
+        <div class="section-desc">Thay <code>dxValidationSummary</code>. Gom lỗi từ nhiều editor rời rạc (không cần bọc trong <code>ApexForm</code> — <code>ApexForm</code> đã có tóm tắt lỗi riêng qua <code>showValidationSummary:true</code>).</div>
+      </div>
+      <div class="card">
+        <div class="card-body">
+          <div class="demo-row">
+            <div class="demo-col">
+              <div class="demo-lbl">Tên đăng nhập</div>
+              <div id="vs-demo-username"></div>
+            </div>
+            <div class="demo-col">
+              <div class="demo-lbl">Email</div>
+              <div id="vs-demo-email"></div>
+            </div>
+          </div>
+          <button class="apx-btn apx-btn-add" id="vs-demo-btn" style="margin-top:10px">Validate</button>
+          <div id="vs-demo-summary" style="margin-top:10px"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── APEXCHART ──────────────────────── -->
+    <section class="section" id="apexchart-demo">
+      <div class="section-head">
+        <div class="section-title"><span class="section-icon">📈</span>ApexChart</div>
+        <div class="section-desc">Thay <code>dxChart</code>. Wrap <a href="https://www.chartjs.org/" target="_blank" rel="noopener">Chart.js</a> — multi-axis, zoom/pan (cuộn chuột để zoom, kéo để pan). Không tự vẽ chart từ đầu.</div>
+      </div>
+      <div class="card">
+        <div class="card-head"><span class="card-title">Doanh thu vs Chi phí — 2 trục giá trị</span><span class="card-tag">ApexChart</span></div>
+        <div class="card-body">
+          <div id="apexchart-demo-1" style="height:320px"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── GAUGE ──────────────────────────── -->
+    <section class="section" id="gauge-demo">
+      <div class="section-head">
+        <div class="section-title"><span class="section-icon">🎛</span>Gauge — Circular / Linear / Bar</div>
+        <div class="section-desc">Thay <code>dxCircularGauge</code>/<code>dxLinearGauge</code>/<code>dxBarGauge</code>. Vẽ thuần SVG (không phụ thuộc thư viện ngoài — xem lý do trong comment đầu file <code>ApexGauge.js</code>).</div>
+      </div>
+      <div class="card">
+        <div class="card-body">
+          <div class="demo-row">
+            <div class="demo-col">
+              <div class="demo-lbl">CircularGauge — nhiệt độ máy</div>
+              <div id="gauge-demo-circular"></div>
+            </div>
+            <div class="demo-col">
+              <div class="demo-lbl">LinearGauge — mức tải kho</div>
+              <div id="gauge-demo-linear"></div>
+            </div>
+            <div class="demo-col">
+              <div class="demo-lbl">BarGauge — so sánh hiệu suất line</div>
+              <div id="gauge-demo-bar"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── APEXMAP ────────────────────────── -->
+    <section class="section" id="apexmap-demo">
+      <div class="section-head">
+        <div class="section-title"><span class="section-icon">🗺</span>ApexMap</div>
+        <div class="section-desc">Thay <code>dxMap</code>. Wrap <a href="https://leafletjs.com/" target="_blank" rel="noopener">Leaflet</a>. Chế độ <code>floorplan</code> dùng cho sơ đồ mặt bằng nhà máy (ảnh tĩnh + toạ độ pixel) — phù hợp SCADA hơn bản đồ địa lý thật.</div>
+      </div>
+      <div class="card">
+        <div class="card-head"><span class="card-title">Sơ đồ nhà xưởng — vị trí AGV (mode: floorplan)</span><span class="card-tag">ApexMap</span></div>
+        <div class="card-body">
+          <div id="apexmap-demo-1" style="height:320px;border-radius:8px;overflow:hidden"></div>
+          <div class="out-box" style="margin-top:10px" id="apexmap-demo-out">Bấm vào 1 marker AGV để xem chi tiết</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── NOTIFICATIONS ─────────────────── -->
+    <section class="section" id="notifications">
+      <div class="section-head">
+        <div class="section-title"><span class="section-icon">🔔</span>Notifications</div>
+        <div class="section-desc">Toast, ConfirmDialog, ProgressBar, Badge, Tooltip — dùng chung toàn thư viện.</div>
+      </div>
+      <div class="card">
+        <div class="card-head"><span class="card-title">Toast · ConfirmDialog · ProgressBar</span><span class="card-tag">NotificationManager</span></div>
+        <div class="card-body">
+          <div class="demo-lbl" style="margin-bottom:8px">Toast notifications</div>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:18px">
+            <button class="apx-btn apx-btn-add"   id="btn-toast-success">✓ Success</button>
+            <button class="apx-btn apx-btn-ghost"  id="btn-toast-info">ℹ Info + Action</button>
+            <button class="apx-btn apx-btn-ghost"  id="btn-toast-warning">⚠ Warning (5s)</button>
+            <button class="apx-btn apx-btn-danger" id="btn-toast-error">✕ Error</button>
+          </div>
+          <div class="demo-lbl" style="margin-bottom:8px">Confirm Dialogs</div>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:18px">
+            <button class="apx-btn apx-btn-ghost" id="btn-confirm">💬 Confirm Dialog</button>
+            <button class="apx-btn apx-btn-danger" id="btn-danger-confirm">🗑 Danger Confirm</button>
+          </div>
+          <div class="demo-lbl" style="margin-bottom:6px">ProgressBar</div>
+          <div id="progress-demo" style="margin-bottom:10px"></div>
+          <div style="display:flex;gap:8px">
+            <button class="apx-btn apx-btn-ghost" id="btn-progress-inc">+10%</button>
+            <button class="apx-btn apx-btn-ghost" id="btn-progress-full">100%</button>
+            <button class="apx-btn apx-btn-ghost" id="btn-progress-reset">Reset</button>
+          </div>
+          <div style="margin-top:14px">
+            <div class="demo-lbl" style="margin-bottom:5px">Dialog result</div>
+            <div class="out-box" id="notif-out">—</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="card-title">Tooltip</span><span class="card-tag">Tooltip.attach(el, text)</span></div>
+        <div class="card-body">
+          <div class="demo-lbl" style="margin-bottom:8px">Di chuột qua các phần tử để xem tooltip (dùng thuộc tính <code>data-tip</code> hoặc <code>Tooltip.attach()</code>)</div>
+          <div style="display:flex;flex-wrap:wrap;gap:10px">
+            <button class="apx-btn apx-btn-ghost" id="tip-btn-1" data-tip="Lưu thay đổi vào server">💾 Lưu</button>
+            <button class="apx-btn apx-btn-ghost" id="tip-btn-2">🗑 Xóa (attach() bằng JS)</button>
+            <span class="apx-btn apx-btn-ghost" id="tip-btn-3" style="cursor:help">ℹ Trạng thái máy</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="card-title">Badge</span><span class="card-tag">Badge</span></div>
+        <div class="card-body">
+          <div class="demo-lbl" style="margin-bottom:10px">Badge dùng đè lên góc phần tử (ví dụ icon chuông, avatar) — hỗ trợ số đếm (cắt ở <code>max</code>) hoặc chế độ chấm tròn (<code>dot</code>).</div>
+          <div style="display:flex;flex-wrap:wrap;gap:26px;align-items:center">
+            <span id="badge-host-1" class="apx-btn apx-btn-ghost" style="display:inline-block">🔔 Thông báo</span>
+            <span id="badge-host-2" class="apx-btn apx-btn-ghost" style="display:inline-block">✉ Tin nhắn (dot)</span>
+          </div>
+          <div style="display:flex;gap:8px;margin-top:14px">
+            <button class="apx-btn apx-btn-ghost" id="btn-badge-inc">+1 badge thông báo</button>
+            <button class="apx-btn apx-btn-ghost" id="btn-badge-reset">Reset</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── AI SEARCH ─────────────────────── -->
+    <section class="section" id="ai-search">
+      <div class="section-head">
+        <div class="section-title"><span class="section-icon">🤖</span>AI Natural Language Search</div>
+        <div class="section-desc">Gõ tiếng Việt tự nhiên → tự động chuyển thành FilterGroup → áp dụng lên grid. Thử: <em>"lương trên 40 triệu"</em>, <em>"nhân viên senior"</em>, <em>"phòng ban 1"</em></div>
+      </div>
+      <div class="card">
+        <div class="card-head"><span class="card-title">AI Search → Grid Filter</span><span class="card-tag">AIParser · AISearchBar</span></div>
+        <div class="card-body">
+          <div id="ai-search-bar" style="margin-bottom:14px"></div>
+          <div id="grid-ai"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── EXCEL EXPORT ──────────────────── -->
+    <section class="section" id="excel-export">
+      <div class="section-head">
+        <div class="section-title"><span class="section-icon">📊</span>Excel Exporter (.xlsx)</div>
+        <div class="section-desc">Xuất file .xlsx thực sự — header có màu xanh, số/ngày đúng format, multi-sheet, no dependency.</div>
+      </div>
+      <div class="card">
+        <div class="card-head"><span class="card-title">Export dữ liệu nhân viên</span><span class="card-tag">ExcelExporter</span></div>
+        <div class="card-body">
+          <div style="display:flex;gap:10px;flex-wrap:wrap">
+            <button class="apx-btn apx-btn-add" id="btn-export-xlsx">📊 Xuất Excel (.xlsx)</button>
+            <button class="apx-btn apx-btn-ghost" id="btn-export-multi">📚 Multi-sheet Excel</button>
+            <button class="apx-btn apx-btn-ghost" id="btn-export-csv">📄 Xuất CSV (grid built-in)</button>
+          </div>
+          <div class="out-box" style="margin-top:12px" id="export-status">Bấm nút để xuất file...</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── CONTEXT MENU ──────────────────── -->
+    <section class="section" id="context-menu-demo">
+      <div class="section-head">
+        <div class="section-title"><span class="section-icon">🖱</span>Context Menu</div>
+        <div class="section-desc">Right-click vào phần tử. Hỗ trợ submenu lồng, icons, dividers, keyboard navigation (↑↓ Enter Esc).</div>
+      </div>
+      <div class="card">
+        <div class="card-head"><span class="card-title">Right-click context menu</span><span class="card-tag">ContextMenu</span></div>
+        <div class="card-body">
+          <div id="ctx-target" style="padding:22px 16px;background:var(--apx-bg-filter);border:1.5px dashed var(--apx-border);border-radius:8px;text-align:center;color:var(--apx-text-muted);cursor:context-menu;user-select:none;font-size:14px;">
+            🖱 Chuột phải vào đây để mở Context Menu
+          </div>
+          <div class="out-box" style="margin-top:10px" id="ctx-out">—</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── APEXGRID API DEMO ──────────────────── -->
+    <section class="section" id="apexgrid-api-demo">
+      <div class="section-head">
+        <div class="section-title"><span class="section-icon">⚡</span>ApexGrid API Demo</div>
+        <div class="section-desc">Các function trigger có sẵn trong thư viện ApexGrid. Click vào buttons để test API functions.</div>
+      </div>
+      
+      <div class="card mt-6">
+        <div class="card__header">
+          <h2 class="card__title">ApexGrid API Demo</h2>
+          <p class="card__subtitle">Test các methods của ApexGrid</p>
+        </div>
+        <div class="card__body">
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px;">
+            <!-- Data Methods -->
+            <button class="apx-btn apx-btn-ghost" onclick="apiDemoGetData()">📊 getData()</button>
+            <button class="apx-btn apx-btn-ghost" onclick="apiDemoGetSelectedRows()">✓ getSelectedRows()</button>
+            <button class="apx-btn apx-btn-ghost" onclick="apiDemoGetRow()">🔍 getRow(key)</button>
+            
+            <!-- Selection Methods -->
+            <button class="apx-btn apx-btn-primary" onclick="apiDemoSelectRow()">👆 selectRow(key)</button>
+            <button class="apx-btn apx-btn-primary" onclick="apiDemoSelectAll()">✓ selectAll()</button>
+            <button class="apx-btn apx-btn-ghost" onclick="apiDemoDeselectRow()">👆 deselectRow(key)</button>
+            <button class="apx-btn apx-btn-ghost" onclick="apiDemoDeselectAll()">✕ deselectAll()</button>
+            
+            <!-- Filter Methods -->
+            <button class="apx-btn apx-btn-success" onclick="apiDemoSetFilter()">🔎 setFilter(value)</button>
+            <button class="apx-btn apx-btn-ghost" onclick="apiDemoClearFilter()">🧹 clearFilter()</button>
+            <button class="apx-btn apx-btn-ghost" onclick="apiDemoClearFilters()">🧹 clearFilters()</button>
+            
+            <!-- Row Methods -->
+            <button class="apx-btn apx-btn-danger" onclick="apiDemoDeleteRow()">🗑 deleteRow(key)</button>
+            <button class="apx-btn apx-btn-add" onclick="apiDemoAddRow()">+ addRow(data)</button>
+            <button class="apx-btn apx-btn-primary" onclick="apiDemoUpdateRow()">✏ updateRow(key, data)</button>
+            
+            <!-- Navigation -->
+            <button class="apx-btn apx-btn-ghost" onclick="apiDemoGoToPage(2)">📄 goToPage(2)</button>
+            <button class="apx-btn apx-btn-ghost" onclick="apiDemoReload()">↻ reload()</button>
+            
+            <!-- setData -->
+            <button class="apx-btn apx-btn-ghost" onclick="apiDemoSetData()">📋 setData(rows)</button>
+          </div>
+          
+          <div class="out-box" style="margin-top:15px" id="api-demo-status">Click vào buttons để test API functions...</div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<!-- ── LOG PANEL (fixed, collapsible) ──────────────── -->
+<div id="log-panel" class="log-panel collapsed">
+  <div class="log-panel-header" id="log-panel-toggle">
+    <span>🪵 Log Panel <span id="log-count">(0)</span></span>
+    <button class="log-clear-btn" id="log-clear-btn" onclick="event.stopPropagation(); clearDemoLog()">Xóa</button>
+  </div>
+  <div class="log-panel-body" id="log-panel-body"></div>
+</div>
+
+<div id="toasts"></div>
+
+<script src="apexgrid-v2.bundle.js"></script>
+<script>
+// Destructure all needed components from the bundle
+const {
+  ApexGrid, ApexForm, ApexPopup, ApexTabPanel, QueryBuilder, DataSource, TreeList,
+  Toast, ConfirmDialog, ProgressBar, Tooltip, Badge,
+  ContextMenu, ExcelExporter,
+  AIParser, AISearchBar,
+  ChartPanel, Sparkline, DonutChart, MiniBarChart,
+  ColumnChooser, MasterDetail,
+  TextBox, NumberBox, ComboBox, TagBox,
+  DateBox, RadioGroup, Switch, RangeSlider, DropDownBox, Lookup, ValidationSummary, ScrollView,
+  ApexChart, CircularGauge, LinearGauge, BarGauge, ApexMap,
+  VirtualScroll, CheckBox, TextArea,
+} = ApexGridV2;
+
+// ── Helpers ──────────────────────────────────────────────────
+const AVG_COLORS = ['#f43f5e','#f97316','#22c55e','#06b6d4','#2563eb','#7c3aed','#ec4899'];
+const now = () => new Date().toLocaleTimeString('vi-VN');
+function toast(msg, type = 'success') {
+  const c = document.getElementById('toasts');
+  const t = document.createElement('div');
+  t.className = `toast ${type}`;
+  t.textContent = msg;
+  c.appendChild(t);
+  requestAnimationFrame(() => requestAnimationFrame(() => t.classList.add('show')));
+  setTimeout(() => { t.classList.remove('show'); setTimeout(() => t.remove(), 280); }, 3000);
+  demoLog(msg, type === 'error' ? 'error' : 'success');
+}
+
+// ── Log Panel (dùng chung cho toàn bộ demo + Stress Test) ─────
+let _logEntries = [];
+function demoLog(msg, type = 'info') {
+  const time = new Date().toLocaleTimeString('vi-VN', { hour12: false });
+  _logEntries.unshift({ msg, type, time });
+  if (_logEntries.length > 300) _logEntries.pop();
+  const body = document.getElementById('log-panel-body');
+  const count = document.getElementById('log-count');
+  if (count) count.textContent = `(${_logEntries.length})`;
+  if (body) {
+    body.innerHTML = _logEntries.map(e =>
+      `<div class="log-entry log-${e.type}"><span class="log-time">${e.time}</span>${e.msg}</div>`
+    ).join('');
+  }
+}
+function clearDemoLog() {
+  _logEntries = [];
+  document.getElementById('log-panel-body').innerHTML = '';
+  document.getElementById('log-count').textContent = '(0)';
+}
+document.getElementById('log-panel-toggle').addEventListener('click', () => {
+  document.getElementById('log-panel').classList.toggle('collapsed');
+});
+
+function logEv(id, key, val) {
+  const b = document.getElementById(id); if (!b) return;
+  const l = document.createElement('div'); l.className = 'ev-line';
+  l.innerHTML = `<span class="ev-t">${now()}</span> <span class="ev-k">${key}</span>: <span class="ev-v">${JSON.stringify(val)}</span>`;
+  b.insertBefore(l, b.firstChild);
+  if (b.children.length > 15) b.removeChild(b.lastChild);
+}
+
+// ════════════════════════════════════════════════════════════
+// DATA
+// ════════════════════════════════════════════════════════════
+const deptList = [
+  { id:1,name:'🛠 Engineering'},{id:2,name:'📦 Product'},
+  { id:3,name:'🎨 Design'},    {id:4,name:'🔍 QA'},
+  { id:5,name:'👤 HR'},        {id:6,name:'💼 Sales'},
+];
+const statusList = [
+  { id:'active', name:'Đang làm'},
+  { id:'paused', name:'Tạm ngưng'},
+  { id:'closed', name:'Đã nghỉ'},
+];
+const levelList = [
+  { id:'junior',name:'Junior'},{id:'mid',name:'Mid'},
+  { id:'senior',name:'Senior'},{id:'lead',name:'Lead'},
+];
+// DEMO: nguồn dữ liệu cho cột multi-select (display: name, value: id)
+const skillList = [
+  { id:1, name:'JavaScript' }, { id:2, name:'C#' },       { id:3, name:'SQL Server' },
+  { id:4, name:'ASP.NET Core' }, { id:5, name:'React' },  { id:6, name:'Docker' },
+  { id:7, name:'Figma' },      { id:8, name:'QA/Test' },  { id:9, name:'DevOps' },
+];
+
+const employees = [
+  {id:1, name:'Nguyễn Văn An',    dept:1, level:'senior',status:'active', salary:65000000, hireDate:'2018-05-01', skills:[1,2,4]},
+  {id:2, name:'Trần Thị Bình',    dept:2, level:'senior',status:'active', salary:58000000, hireDate:'2019-03-15', skills:[7,5]},
+  {id:3, name:'Lê Hoàng Cường',   dept:1, level:'mid',   status:'active', salary:42000000, hireDate:'2020-08-01', skills:[1,5,6]},
+  {id:4, name:'Phạm Thị Dung',    dept:3, level:'mid',   status:'paused', salary:38000000, hireDate:'2021-01-10', skills:[7]},
+  {id:5, name:'Võ Minh Đức',      dept:2, level:'mid',   status:'active', salary:40000000, hireDate:'2020-11-20', skills:[5,1]},
+  {id:6, name:'Đặng Thị Lan',     dept:4, level:'junior',status:'active', salary:30000000, hireDate:'2022-02-15', skills:[8]},
+  {id:7, name:'Bùi Quốc Tuấn',    dept:1, level:'junior',status:'active', salary:35000000, hireDate:'2022-06-01', skills:[1,3]},
+  {id:8, name:'Hoàng Văn Nam',    dept:3, level:'junior',status:'closed', salary:28000000, hireDate:'2023-01-05', skills:[7,5]},
+  {id:9, name:'Ngô Thị Hoa',      dept:5, level:'mid',   status:'active', salary:32000000, hireDate:'2021-09-20', skills:[]},
+  {id:10,name:'Đinh Thanh Tùng',  dept:1, level:'senior',status:'active', salary:55000000, hireDate:'2019-12-01', skills:[2,3,4,9]},
+  {id:11,name:'Lý Thị Xuân',      dept:2, level:'senior',status:'active', salary:50000000, hireDate:'2020-04-10', skills:[5,1,7]},
+  {id:12,name:'Trương Văn Minh',  dept:4, level:'senior',status:'active', salary:45000000, hireDate:'2019-07-15', skills:[8,9]},
+  {id:13,name:'Phan Thị Mai',     dept:6, level:'mid',   status:'active', salary:36000000, hireDate:'2021-05-20', skills:[]},
+  {id:14,name:'Cao Minh Khải',    dept:1, level:'mid',   status:'active', salary:44000000, hireDate:'2020-09-10', skills:[2,4,6]},
+  {id:15,name:'Vũ Thị Nga',       dept:5, level:'junior',status:'closed', salary:27000000, hireDate:'2023-03-01', skills:[8]},
+  {id:16,name:'Đỗ Thanh Long',    dept:6, level:'senior',status:'active', salary:62000000, hireDate:'2018-11-15', skills:[1,2,3,4,5]},
+  {id:17,name:'Hà Thị Phương',    dept:2, level:'mid',   status:'active', salary:41000000, hireDate:'2021-07-01', skills:[5,7]},
+  {id:18,name:'Lưu Văn Hải',      dept:4, level:'mid',   status:'active', salary:38000000, hireDate:'2021-03-15', skills:[6,9]},
+];
+
+// ════════════════════════════════════════════════════════════
+// MAKE RANDOM DATA - Generate 100,000 records for performance testing
+// ════════════════════════════════════════════════════════════
+const firstNames = ['Nguyễn Văn', 'Trần Văn', 'Lê Văn', 'Phạm Văn', 'Võ Văn', 'Đặng Văn', 'Bùi Văn', 'Đỗ Văn', 'Hồ Văn', 'Ngô Văn', 'Trương Văn', 'Lý Văn', 'Cao Văn', 'Vũ Văn', 'Phan Văn', 'Hoàng Văn', 'Đinh Văn', 'Lưu Văn', 'Trịnh Văn', 'Huỳnh Văn'];
+const lastNames = ['An', 'Bình', 'Cường', 'Dũng', 'Đức', 'Giang', 'Hải', 'Hào', 'Hiếu', 'Hùng', 'Huy', 'Khang', 'Khánh', 'Khôi', 'Long', 'Minh', 'Nam', 'Nghĩa', 'Nguyên', 'Nhân', 'Nhật', 'Phong', 'Phúc', 'Phương', 'Quân', 'Quang', 'Quyết', 'Sang', 'Sơn', 'Tài', 'Tâm', 'Tân', 'Thắng', 'Thành', 'Thái', 'Thịnh', 'Thiện', 'Thoại', 'Thuận', 'Thủy', 'Tiến', 'Toàn', 'Tòng', 'Trí', 'Triệu', 'Trung', 'Trường', 'Tú', 'Tuấn', 'Tùng', 'Tường', 'Văn', 'Việt', 'Xuân'];
+const femaleNames = ['An', 'Anh', 'Bình', 'Châu', 'Chi', 'Diễm', 'Dung', 'Duyên', 'Giang', 'Hà', 'Hải', 'Hạnh', 'Hằng', 'Hiền', 'Hiệp', 'Hoa', 'Hoài', 'Hoàng', 'Hồng', 'Huệ', 'Hương', 'Hường', 'Huyền', 'Khánh', 'Khuê', 'Kiều', 'Lan', 'Linh', 'Loan', 'Ly', 'Lý', 'Mai', 'Mi', 'My', 'Nga', 'Ngà', 'Ngân', 'Ngọc', 'Nhi', 'Nhung', 'Như', 'Oanh', 'Phong', 'Phúc', 'Phương', 'Phượng', 'Quỳnh', 'Sa', 'Sương', 'Thảo', 'Thi', 'Thiên', 'Thoa', 'Thoại', 'Thu', 'Thuần', 'Thủy', 'Thương', 'Thư', 'Thúy', 'Tiên', 'Tiện', 'Trang', 'Trinh', 'Trung', 'Trúc', 'Tuyền', 'Tâm', 'Tân', 'Tú', 'Tuệ', 'Tuyết', 'Tuyền', 'Uyên', 'Vi', 'Việt', 'Xuyến', 'Xuân', 'Yến'];
+const familyNames = ['Nguyễn', 'Trần', 'Lê', 'Phạm', 'Võ', 'Đặng', 'Bùi', 'Đỗ', 'Hồ', 'Ngô', 'Trương', 'Lý', 'Cao', 'Vũ', 'Phan', 'Hoàng', 'Đinh', 'Lưu', 'Trịnh', 'Huỳnh'];
+
+function makeRandomData(count = 100000) {
+  console.time('makeRandomData');
+  const data = [];
+  const levels = ['junior', 'mid', 'senior', 'lead'];
+  const statuses = ['active', 'paused', 'closed'];
+  const depts = [1, 2, 3, 4, 5, 6];
+  
+  for (let i = 1; i <= count; i++) {
+    const familyName = familyNames[Math.floor(Math.random() * familyNames.length)];
+    const isFemale = Math.random() > 0.5;
+    const nameList = isFemale ? femaleNames : lastNames;
+    const firstName = firstNames[Math.floor(Math.random() * firstNames.length)];
+    const lastName = nameList[Math.floor(Math.random() * nameList.length)];
+    const fullName = `${familyName} ${firstName} ${lastName}`;
+    
+    const level = levels[Math.floor(Math.random() * levels.length)];
+    const status = statuses[Math.floor(Math.random() * statuses.length)];
+    const dept = depts[Math.floor(Math.random() * depts.length)];
+    
+    // Salary based on level
+    let salary;
+    switch(level) {
+      case 'junior': salary = 20000000 + Math.floor(Math.random() * 15000000); break;
+      case 'mid':    salary = 35000000 + Math.floor(Math.random() * 20000000); break;
+      case 'senior': salary = 50000000 + Math.floor(Math.random() * 30000000); break;
+      case 'lead':   salary = 70000000 + Math.floor(Math.random() * 50000000); break;
+    }
+    
+    // Random hire date between 2015 and 2024
+    const startDate = new Date(2015, 0, 1);
+    const endDate = new Date(2024, 11, 31);
+    const hireDate = new Date(startDate.getTime() + Math.random() * (endDate.getTime() - startDate.getTime()));
+    
+    // Chọn ngẫu nhiên 0-3 skill cho mỗi bản ghi
+    const skillIds = skillList.map(s => s.id);
+    const skillCount = Math.floor(Math.random() * 4);
+    const skills = [...skillIds].sort(() => Math.random() - 0.5).slice(0, skillCount);
+
+    data.push({
+      id: i,
+      name: fullName,
+      dept: dept,
+      level: level,
+      status: status,
+      salary: salary,
+      hireDate: hireDate.toISOString().slice(0, 10),
+      skills: skills
+    });
+  }
+  
+  console.timeEnd('makeRandomData');
+  console.log(`Generated ${count} records`);
+  return data;
+}
+
+// Generate 100k records on demand (not on page load)
+let employees100k = null;
+function getEmployees100k() {
+  if (!employees100k) {
+    employees100k = makeRandomData(100000);
+  }
+  return employees100k;
+}
+
+// ════════════════════════════════════════════════════════════
+// GRID BASIC
+// ════════════════════════════════════════════════════════════
+// DEMO cột multi-select: value lưu là mảng id (vd: [1,4,5]),
+// khi view hiển thị "name1, name2,...". Tách lookup ra biến riêng
+// để cellTemplate dùng chung reference với col.lookup — nhờ vậy
+// col.lookup._resolved (được DataSource.resolveLookup gán khi grid
+// khởi tạo) luôn có sẵn lúc cellTemplate chạy, không bị race condition.
+const skillsLookup = {
+  dataSource: skillList,
+  valueExpr: 'id',
+  displayExpr: 'name',
+  multiSelect: true
+};
+function escHtml(s) {
+  return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+window.mainGridInstance = new ApexGrid('#grid-main', {
+  dataSource: employees,
+  keyField: 'id',
+  height: '500px',
+  showRowNumbers: true,
+  
+  // Feature flags
+  allowSorting: true,
+  allowFiltering: true,
+  allowSearch: true,
+  allowExport: true,
+  allowEditing: true,
+  allowAdding: true,
+  allowDeleting: true,
+  allowSelection: true,
+  allowSelectedDeleting: true,  // Enable delete selected rows button
+  allowColumnResize: true,
+  
+  stateStoreKey: 'apx_demo_main',
+  pageSize: 8,
+  pageSizeOptions: [5, 8, 15, 18, 20, 50, 100],
+  columns: [
+    { field:'id',       caption:'ID',     width:55,  allowEdit:false, align:'center', visible: false },
+    { field:'name',     caption:'Nhân viên', width:200,
+      cellTemplate: (val, row) => {
+        const ini = val.split(' ').slice(-2).map(w=>w[0]).join('').toUpperCase();
+        const c = AVG_COLORS[(row.id-1) % AVG_COLORS.length];
+        return `<div class="av-cell"><div class="av" style="background:${c}">${ini}</div><span>${val}</span></div>`;
+      }
+    },
+    { field:'dept',     caption:'Phòng ban', width:150,
+      lookup: { dataSource: deptList, valueExpr:'id', displayExpr:'name' }
+    },
+    { field:'level',    caption:'Cấp độ',   width:90,  align:'center',
+      cellTemplate: (val) => {
+        const cls = val === 'junior' ? 'sbadge-paused' : val === 'mid' ? 'sbadge-active' : val === 'senior' ? 'sbadge-active' : 'sbadge-closed';
+        const lbl = val === 'junior' ? 'Junior' : val === 'mid' ? 'Mid' : val === 'senior' ? 'Senior' : 'Lead';
+        return `<span class="sbadge ${cls}">${lbl}</span>`;
+      }
+    },
+    { field:'salary',   caption:'Lương',    dataType:'currency', width:160, align:'right' },
+    { field:'hireDate', caption:'Ngày vào', dataType:'date',     width:110, align:'center' },
+    { field:'status',   caption:'Trạng thái', width:120, align:'center',
+      lookup: { dataSource: statusList, valueExpr:'id', displayExpr:'name' }
+    },
+    { field:'skills',   caption:'Kỹ năng', width:220,
+      lookup: skillsLookup,
+      cellTemplate: (value) => {
+        const ids = Array.isArray(value) ? value : [];
+        if (ids.length === 0) return '<span style="color:#999;font-size:12px;">(Chưa chọn)</span>';
+        return ids
+          .map(id => escHtml(DataSource.getLookupDisplay(id, skillsLookup) ?? id))
+          .join(', ');
+      }
+    },
+  ],
+  onRowSaved:    (row, action) => toast(`✓ ${action === 'create' ? 'Đã thêm' : 'Đã cập nhật'}: ${row.name}`),
+  onRowDeleted:  (row) => toast(`✓ Đã xóa: ${row.name}`, 'error'),
+  onRowSelectedDeleted: (rows) => {
+    rows.forEach(row => toast(`✓ Đã xóa: ${row.name}`, 'error'));
+  },
+  onRowClick: (row) => {
+    Toast.show({ message: `Clicked row ID: ${row.id}`, type: 'info', duration: 2000 });
+  },
+  onRowDblClick: (row) => {
+    Toast.show({ message: `Double clicked row ID: ${row.id} - Selecting row`, type: 'success', duration: 2000 });
+    // Select the row (tick checkbox) when double click
+  },
+  onError:       (err) => toast(`✗ ${err.message}`, 'error'),
+  lang: {
+    add: '+ Thêm mới',
+    edit: 'Sửa',
+    save: 'Lưu',
+    cancel: 'Hủy',
+    delete: 'Xóa',
+    refresh: 'Làm mới',
+    export: 'Xuất CSV',
+    search: 'Tìm kiếm...',
+    filterPlaceholder: 'Lọc...',
+    noData: 'Không có dữ liệu',
+    loading: 'Đang tải...',
+    rowsPerPage: 'Dòng/trang',
+    showing: 'Hiển thị',
+    to: '–',
+    of: 'trong',
+    rows: 'dòng',
+    prev: '‹',
+    next: '›',
+    first: '«',
+    last: '»'
+  }
+});
+
+// ════════════════════════════════════════════════════════════
+// GRID BASIC - API DEMO FUNCTIONS
+// ════════════════════════════════════════════════════════════
+// Reference to main grid for API demos
+const mainGrid = window.mainGridInstance;
+
+// allowMultiSort toggle — read live by _onSort() on every header click,
+// so flipping it doesn't require recreating the grid.
+document.getElementById('toggle-multisort')?.addEventListener('change', (e) => {
+  mainGrid.opts.allowMultiSort = e.target.checked;
+  toast(e.target.checked
+    ? '✓ allowMultiSort BẬT — click thường sẽ cộng dồn sắp xếp'
+    : 'allowMultiSort TẮT — giữ Shift để sắp xếp nhiều cột');
+});
+
+
+// getData() - Get all data
+window.demoGetData = function() {
+  const data = mainGrid.getData();
+  console.log('getData():', data);
+  Toast.show({ 
+    message: 'getData(): Found ' + data.length + ' rows. Check console!', 
+    type: 'info', 
+    duration: 3000 
+  });
+};
+
+// getSelectedRows() - Get all selected rows
+window.demoGetSelectedRows = function() {
+  const selected = mainGrid.getSelectedRows();
+  console.log('getSelectedRows():', selected);
+  Toast.show({ 
+    message: 'getSelectedRows(): ' + selected.length + ' rows selected. Check console!', 
+    type: 'info', 
+    duration: 3000 
+  });
+};
+
+// getRow(key) - Get row by key
+window.demoGetRow = function() {
+  const data = mainGrid.getData();
+  if (data.length > 0) {
+    const firstRow = data[0];
+    const row = mainGrid.getRow(firstRow.id);
+    console.log('getRow(' + firstRow.id + '):', row);
+    Toast.show({ 
+      message: 'getRow(' + firstRow.id + '): Found! Check console!', 
+      type: 'info', 
+      duration: 3000 
+    });
+  } else {
+    Toast.show({ message: 'No data available', type: 'warning', duration: 2000 });
+  }
+};
+
+// selectRow(key) - Select a row by key
+window.demoSelectRow = function() {
+  const data = mainGrid.getData();
+  if (data.length > 0) {
+    const firstRow = data[0];
+    mainGrid.selectRow(firstRow.id);
+    Toast.show({ 
+      message: 'selectRow(' + firstRow.id + '): Row selected!', 
+      type: 'success', 
+      duration: 2000 
+    });
+  } else {
+    Toast.show({ message: 'No data available', type: 'warning', duration: 2000 });
+  }
+};
+
+// selectRow() - Select all rows
+window.demoSelectAll = function() {
+  mainGrid.selectRow();  // No parameter = select all
+  const selected = mainGrid.getSelectedRows();
+  Toast.show({ 
+    message: 'selectAll(): ' + selected.length + ' rows selected!', 
+    type: 'success', 
+    duration: 2000 
+  });
+};
+
+// deselectRow(key) - Deselect a row by key
+window.demoDeselectRow = function() {
+  const selected = mainGrid.getSelectedRows();
+  if (selected.length > 0) {
+    mainGrid.deselectRow(selected[0].id);
+    Toast.show({ 
+      message: 'deselectRow(' + selected[0].id + '): Row deselected!', 
+      type: 'info', 
+      duration: 2000 
+    });
+  } else {
+    Toast.show({ message: 'No selected rows', type: 'warning', duration: 2000 });
+  }
+};
+
+// deselectRow() - Deselect all rows
+window.demoDeselectAll = function() {
+  mainGrid.deselectRow();  // No parameter = deselect all
+  Toast.show({ 
+    message: 'deselectAll(): All rows deselected!', 
+    type: 'info', 
+    duration: 2000 
+  });
+};
+
+// setFilter(value) - Set global search filter
+window.demoSetFilter = function() {
+  mainGrid.setFilter('An');
+  Toast.show({ 
+    message: "setFilter('An'): Filter applied!", 
+    type: 'success', 
+    duration: 2000 
+  });
+};
+
+// clearFilter() - Clear all filters
+window.demoClearFilter = function() {
+  mainGrid.clearFilter();
+  Toast.show({ 
+    message: 'clearFilter(): All filters cleared!', 
+    type: 'success', 
+    duration: 2000 
+  });
+};
+
+// clearFilters() - Alias for clearFilter()
+window.demoClearFilters = function() {
+  mainGrid.clearFilters();
+  Toast.show({ 
+    message: 'clearFilters(): All filters cleared!', 
+    type: 'success', 
+    duration: 2000 
+  });
+};
+
+// deleteRow(key) - Delete a row by key
+window.demoDeleteRow = function() {
+  const data = mainGrid.getData();
+  if (data.length > 0) {
+    const lastRow = data[data.length - 1];
+    if (confirm('Delete row with ID: ' + lastRow.id + '?')) {
+      mainGrid.deleteRow(lastRow.id);
+      Toast.show({ 
+        message: 'deleteRow(' + lastRow.id + '): Row deleted!', 
+        type: 'success', 
+        duration: 2000 
+      });
+    }
+  } else {
+    Toast.show({ message: 'No data available', type: 'warning', duration: 2000 });
+  }
+};
+
+// addRow(data) - Add a new row
+window.demoAddRow = function() {
+  const newRow = {
+    id: Math.floor(Math.random() * 10000),
+    name: 'NEW-' + Math.floor(Math.random() * 1000),
+    dept: 1,
+    level: 'junior',
+    status: 'active',
+    salary: 25000000,
+    hireDate: new Date().toISOString().slice(0, 10)
+  };
+  mainGrid.addRow(newRow);
+  Toast.show({ 
+    message: 'addRow(): New row added!', 
+    type: 'success', 
+    duration: 2000 
+  });
+};
+
+// updateRow(key, data) - Update a row
+window.demoUpdateRow = function() {
+  const data = mainGrid.getData();
+  if (data.length > 0) {
+    const firstRow = data[0];
+    mainGrid.updateRow(firstRow.id, { 
+      salary: firstRow.salary + 1000000,
+      status: 'active'
+    });
+    Toast.show({ 
+      message: 'updateRow(' + firstRow.id + '): Row updated!', 
+      type: 'success', 
+      duration: 2000 
+    });
+  } else {
+    Toast.show({ message: 'No data available', type: 'warning', duration: 2000 });
+  }
+};
+
+// goToPage(page) - Go to specific page
+window.demoGoToPage = function(page) {
+  mainGrid.goToPage(page);
+  Toast.show({ 
+    message: 'goToPage(' + page + '): Navigated!', 
+    type: 'info', 
+    duration: 2000 
+  });
+};
+
+// reload() - Reload grid data
+window.demoReload = function() {
+  mainGrid.reload();
+  Toast.show({ 
+    message: 'reload(): Reloading data...', 
+    type: 'info', 
+    duration: 2000 
+  });
+};
+
+// setData(rows) - Set new data
+window.demoSetData = function() {
+  const currentData = mainGrid.getData();
+  if (currentData.length > 0) {
+    // Set first 5 rows as demo
+    const newData = currentData.slice(0, 5);
+    mainGrid.setData(newData);
+    Toast.show({ 
+      message: 'setData(): Set ' + newData.length + ' rows!', 
+      type: 'success', 
+      duration: 2000 
+    });
+  } else {
+    Toast.show({ message: 'No data available to set', type: 'warning', duration: 2000 });
+  }
+};
+
+// ════════════════════════════════════════════════════════════
+// PERFORMANCE TEST - 100K RECORDS
+// ════════════════════════════════════════════════════════════
+window.load100kRecords = function() {
+  const statusEl = document.getElementById('perf-status');
+  statusEl.textContent = '⏳ Đang tạo 100,000 records...';
+  
+  // Use setTimeout to allow UI to update
+  setTimeout(() => {
+    const startTime = performance.now();
+    const data100k = getEmployees100k();
+    const genTime = performance.now() - startTime;
+    
+    statusEl.textContent = `⏳ Đang load vào grid... (generated ${data100k.length} records in ${(genTime/1000).toFixed(2)}s)`;
+    
+    setTimeout(() => {
+      const loadStart = performance.now();
+      mainGrid.setData(data100k);
+      const loadTime = performance.now() - loadStart;
+      
+      statusEl.innerHTML = `✅ <strong>Loaded 100,000 records!</strong><br>
+        • Generate: ${(genTime/1000).toFixed(2)}s<br>
+        • Grid load: ${(loadTime/1000).toFixed(2)}s<br>
+        • Total: ${((genTime + loadTime)/1000).toFixed(2)}s`;
+      
+      Toast.success(`🚀 Loaded 100k records in ${((genTime + loadTime)/1000).toFixed(2)}s!`);
+    }, 50);
+  }, 50);
+};
+
+window.loadNormalRecords = function() {
+  const statusEl = document.getElementById('perf-status');
+  statusEl.textContent = '⏳ Loading normal records...';
+  
+  setTimeout(() => {
+    const startTime = performance.now();
+    mainGrid.setData(employees);
+    const loadTime = performance.now() - startTime;
+    
+    statusEl.textContent = `✅ Loaded ${employees.length} records in ${(loadTime/1000).toFixed(3)}s`;
+    Toast.success(`📋 Loaded ${employees.length} normal records`);
+  }, 50);
+};
+
+// ════════════════════════════════════════════════════════════
+// GRID FORM EDIT MODE
+// ════════════════════════════════════════════════════════════
+new ApexGrid('#grid-form-edit-demo', {
+  dataSource: employees,
+  keyField: 'id',
+  height: '400px',
+  showRowNumbers: true,
+  pageSize: 8,
+  
+  // Enable form edit mode
+  editType: 'form',  // 'inline' | 'form'
+  allowEditing: true,
+  allowAdding: true,
+  allowDeleting: true,
+  allowSorting: true,
+  allowFiltering: true,
+  allowSearch: true,
+  allowExport: true,
+  
+  columns: [
+    { field:'id',       caption:'ID',     width:55,  allowEdit:false, align:'center' },
+    { field:'name',     caption:'Nhân viên', width:200 },
+    { field:'dept',     caption:'Phòng ban', width:150,
+      lookup: { dataSource: deptList, valueExpr:'id', displayExpr:'name' }
+    },
+    { field:'level',    caption:'Cấp độ',   width:100, align:'center' },
+    { field:'salary',   caption:'Lương',    dataType:'currency', width:160, align:'right' },
+    { field:'hireDate', caption:'Ngày vào', dataType:'date',     width:110, align:'center' },
+    { field:'status',   caption:'Trạng thái', width:120, align:'center',
+      lookup: { dataSource: statusList, valueExpr:'id', displayExpr:'name' }
+    },
+  ],
+  onRowSaved: (row, action) => {
+    toast(`✓ ${action === 'create' ? 'Đã thêm' : 'Đã cập nhật'}: ${row.name}`);
+    // Auto close form after save (handled internally)
+  },
+  onRowDeleted: (row) => toast(`✓ Đã xóa: ${row.name}`, 'error'),
+  onError: (err) => toast(`✗ ${err.message}`, 'error'),
+});
+
+// ════════════════════════════════════════════════════════════
+// AUTOCOMPLETE DEMO (kết hợp ComboBox)
+// ════════════════════════════════════════════════════════════
+// Dùng bản copy riêng của list employees (không đụng vào mảng gốc đang
+// bind cho grid Row Styling phía trên) để test search/thêm mới.
+const acEmployees = [...employees];
+const acLog = document.querySelector('#ac-demo-1-log');
+new ApexGridV2.AutoComplete('#ac-demo-1', {
+  dataSource: acEmployees,
+  valueExpr: 'id',
+  displayExpr: 'name',
+  searchMode: 'contains',     // 'contains' | 'startsWith' | 'regex'
+  placeholder: 'Gõ tên nhân viên... (vd: an, ^Trần, Nam$)',
+  addNewText: (q) => `+ Thêm nhân viên "${q}"`,
+  onCustomValueAdd: (query) => {
+    // Có thể return Promise (vd gọi API tạo record) — ở đây tạo cục bộ luôn
+    const newId = Math.max(...acEmployees.map(d => d.id)) + 1;
+    return { id: newId, name: query };
+  },
+  onItemInserted: (item) => {
+    acLog.textContent = `✓ Đã thêm nhân viên mới: ${item.name} (id: ${item.id})`;
+  },
+  onValueChanged: (e) => {
+    if (!e.value) { acLog.textContent = ''; return; }
+    const item = acEmployees.find(d => d.id === e.value);
+    if (item) acLog.textContent = `Đã chọn: ${item.name} (id: ${item.id})`;
+  },
+});
+
+// ════════════════════════════════════════════════════════════
+// ZONE TỰ GỢI Ý THEO DỮ LIỆU BẢNG (editorOptions.deriveFromColumn)
+// ════════════════════════════════════════════════════════════
+const zoneMachines = [
+  { id:1, name:'AGV-001', group:'zone1' },
+  { id:2, name:'AGV-002', group:'zone1' },
+  { id:3, name:'AGV-003', group:'zone2' },
+  { id:4, name:'AGV-004', group:'zone2' },
+  { id:5, name:'AGV-005', group:'zone3' },
+  { id:6, name:'AGV-006', group:'zone1' },
+  { id:7, name:'AGV-007', group:'' },
+];
+new ApexGrid('#grid-zone-derive', {
+  dataSource: zoneMachines,
+  keyField: 'id',
+  height: '300px',
+  showRowNumbers: true,
+  allowEditing: true,
+  allowAdding: true,
+  allowDeleting: true,
+  columns: [
+    { field:'id',    caption:'ID',   width:60, allowEdit:false, align:'center' },
+    { field:'name',  caption:'Máy',  width:160 },
+    { field:'group', caption:'Zone', width:180,
+      editorType: 'autocomplete',
+      editorOptions: {
+        deriveFromColumn: true,       // gợi ý = giá trị 'group' duy nhất đang có trong bảng này
+        placeholder: 'Nhập zone...',
+        allowCustomValue: true,       // chưa có thì cho thêm mới
+      },
+    },
+  ],
+  onRowSaved: (row, action) => toast(`✓ ${action === 'create' ? 'Đã thêm' : 'Đã cập nhật'}: ${row.name} → ${row.group || '(trống)'}`),
+  onRowDeleted: (row) => toast(`✓ Đã xóa: ${row.name}`, 'error'),
+});
+
+// ════════════════════════════════════════════════════════════
+// GRID ROW STYLING THEO ĐIỀU KIỆN (rowStyle / rowClassName)
+// ════════════════════════════════════════════════════════════
+new ApexGrid('#grid-rowstyle-demo', {
+  dataSource: employees,
+  keyField: 'id',
+  height: '420px',
+  showRowNumbers: true,
+  pageSize: 8,
+
+  allowSorting: true,
+  allowFiltering: true,
+  allowSearch: true,
+  allowEditing: true,
+  allowAdding: true,
+  allowDeleting: true,
+  allowSelection: true,
+
+  columns: [
+    { field:'id',       caption:'ID',     width:55,  allowEdit:false, align:'center' },
+    { field:'name',     caption:'Nhân viên', width:200 },
+    { field:'dept',     caption:'Phòng ban', width:150,
+      lookup: { dataSource: deptList, valueExpr:'id', displayExpr:'name' }
+    },
+    { field:'salary',   caption:'Lương',    dataType:'currency', width:160, align:'right' },
+    { field:'status',   caption:'Trạng thái', width:120, align:'center',
+      lookup: { dataSource: statusList, valueExpr:'id', displayExpr:'name' }
+    },
+  ],
+
+  // Cách 1: style trực tiếp theo cờ dữ liệu, không cần khai báo CSS riêng
+  rowStyle: (row) => {
+    if (row.status === 'active') return { backgroundColor: '#e6ffed' };  // xanh
+    if (row.status === 'paused') return { backgroundColor: '#fff8e1' };  // vàng
+    if (row.status === 'closed') return { backgroundColor: '#ffe6e6' };  // đỏ
+    return null;
+  },
+
+  onRowSaved:   (row, action) => toast(`✓ ${action === 'create' ? 'Đã thêm' : 'Đã cập nhật'}: ${row.name}`),
+  onRowDeleted: (row) => toast(`✓ Đã xóa: ${row.name}`, 'error'),
+  onError:      (err) => toast(`✗ ${err.message}`, 'error'),
+});
+
+// ════════════════════════════════════════════════════════════
+// GRID READ-ONLY (Feature Keys)
+// ════════════════════════════════════════════════════════════
+new ApexGrid('#grid-readonly', {
+  dataSource: employees,
+  keyField: 'id',
+  height: '360px',
+  showRowNumbers: true,
+  pageSize: 7,
+
+  allowEditing:    false,
+  allowAdding:     false,
+  allowDeleting:   false,
+  allowSearch:     false,
+  allowExport:     false,
+  allowRefresh:    false,
+  allowFilterPopup:false,
+  allowSorting:    true,
+  allowFiltering:  true,
+
+  columns: [
+    { field:'id',    caption:'ID',      width:55, align:'center' },
+    { field:'name',  caption:'Nhân viên', width:200 },
+    { field:'dept',  caption:'Phòng ban',
+      lookup: { dataSource: deptList, valueExpr:'id', displayExpr:'name' }
+    },
+    { field:'level', caption:'Cấp độ', width:90, align:'center' },
+    { field:'salary',caption:'Lương', dataType:'currency', align:'right' },
+  ],
+});
+
+// ════════════════════════════════════════════════════════════
+// GRID REMOTE (JSONPlaceholder)
+// ════════════════════════════════════════════════════════════
+const remoteData = [];
+(async () => {
+  try {
+    const res = await fetch('https://jsonplaceholder.typicode.com/users');
+    const users = await res.json();
+    users.forEach(u => remoteData.push({
+      id: u.id, name: u.name, email: u.email, phone: u.phone,
+      city: u.address.city, company: u.company.name,
+    }));
+  } catch {}
+  new ApexGrid('#grid-remote-inner', {
+    dataSource: remoteData,
+    keyField: 'id',
+    height: '380px',
+    showRowNumbers: true,
+    pageSize: 10,
+    columns: [
+      { field:'id',      caption:'ID',      width:55, align:'center', allowEdit:false },
+      { field:'name',    caption:'Tên',     width:200 },
+      { field:'email',   caption:'Email',   width:220 },
+      { field:'phone',   caption:'Phone',   width:160 },
+      { field:'city',    caption:'Thành phố', width:140 },
+      { field:'company', caption:'Công ty', width:200 },
+    ],
+    onRowSaved:   () => toast('✓ Đã lưu'),
+    onRowDeleted: () => toast('✓ Đã xóa', 'error'),
+  });
+})();
+
+// ════════════════════════════════════════════════════════════
+// MASTER/DETAIL
+// ════════════════════════════════════════════════════════════
+const workHistory = {
+  1: [{year:2018,role:'Developer',dept:'Engineering'},{year:2020,role:'Senior Dev',dept:'Engineering'},{year:2022,role:'Tech Lead',dept:'Engineering'}],
+  2: [{year:2019,role:'BA',dept:'Product'},{year:2021,role:'PM',dept:'Product'},{year:2023,role:'Senior PM',dept:'Product'}],
+  3: [{year:2020,role:'Junior Dev',dept:'Engineering'},{year:2022,role:'Dev',dept:'Engineering'}],
+  5: [{year:2020,role:'BA',dept:'Product'},{year:2022,role:'Senior BA',dept:'Product'}],
+  10: [{year:2019,role:'DevOps',dept:'Engineering'},{year:2021,role:'Senior DevOps',dept:'Engineering'}],
+  16: [{year:2018,role:'Sales',dept:'Sales'},{year:2020,role:'Senior Sales',dept:'Sales'},{year:2022,role:'Sales Manager',dept:'Sales'}],
+};
+
+const mdGrid = new ApexGrid('#grid-md', {
+  dataSource: employees,
+  keyField: 'id',
+  height: '460px',
+  showRowNumbers: true,
+  pageSize: 8,
+  allowEditing: false,
+  allowAdding: false,
+  allowDeleting: false,
+  columns: [
+    { field:'id', caption:'ID', width:55, align:'center' },
+    { field:'name', caption:'Nhân viên', width:200,
+      cellTemplate: (val, row) => {
+        const ini = val.split(' ').slice(-2).map(w=>w[0]).join('').toUpperCase();
+        const c = AVG_COLORS[(row.id-1) % AVG_COLORS.length];
+        return `<div class="av-cell"><div class="av" style="background:${c}">${ini}</div><span>${val}</span></div>`;
+      }
+    },
+    { field:'dept', caption:'Phòng ban', lookup: { dataSource: deptList, valueExpr:'id', displayExpr:'name' } },
+    { field:'level', caption:'Cấp độ', width:100, align:'center' },
+    { field:'salary', caption:'Lương', dataType:'currency', align:'right' },
+  ],
+});
+
+new MasterDetail(mdGrid, {
+  singleExpand: true,
+  animDuration: 240,
+  detailTemplate: (row, el) => {
+    const h = workHistory[row.id] || [];
+    el.innerHTML = `<div style="padding:14px 0 6px">
+      <div style="font-size:12px;font-weight:700;color:#64748b;text-transform:uppercase;margin-bottom:10px">📋 Lịch sử công tác — ${row.name}</div>
+      ${h.length ? `<table style="width:100%;border-collapse:collapse;font-size:13px">
+        <thead><tr style="background:#f8fafc"><th style="padding:7px 12px;text-align:left;color:#64748b;font-weight:600;border-bottom:1px solid #e2e8f0">Năm</th>
+          <th style="padding:7px 12px;text-align:left;color:#64748b;font-weight:600;border-bottom:1px solid #e2e8f0">Chức vụ</th>
+          <th style="padding:7px 12px;text-align:left;color:#64748b;font-weight:600;border-bottom:1px solid #e2e8f0">Phòng ban</th></tr></thead>
+        <tbody>${h.map(x=>`<tr><td style="padding:7px 12px;border-bottom:1px solid #f1f5f9;font-weight:600">${x.year}</td>
+          <td style="padding:7px 12px;border-bottom:1px solid #f1f5f9">${x.role}</td>
+          <td style="padding:7px 12px;border-bottom:1px solid #f1f5f9">${x.dept}</td></tr>`).join('')}</tbody></table>`
+        : `<div style="color:#94a3b8;font-size:13px;font-style:italic">Chưa có lịch sử công tác</div>`}</div>`;
+  },
+  onExpand: row => Toast.info(`📂 Mở: ${row.name}`, {duration:1500}),
+  onCollapse: row => Toast.info(`📁 Đóng: ${row.name}`, {duration:1200}),
+});
+
+// ════════════════════════════════════════════════════════════
+// VIRTUAL SCROLL 50K
+// ════════════════════════════════════════════════════════════
+let vsGrid = null;
+document.getElementById('vs-gen')?.addEventListener('click', () => {
+  const t0 = performance.now();
+  const big = Array.from({length:50000}, (_,i) => ({
+    id: i+1,
+    name: `Nhân viên ${i+1}`,
+    dept: deptList[i%6].name,
+    salary: Math.floor(Math.random()*50+15)*1000000,
+    level: ['junior','mid','senior','lead'][i%4],
+    score: Math.floor(Math.random()*100),
+  }));
+  if(vsGrid) vsGrid.destroy();
+  vsGrid = new ApexGrid('#grid-vs', {
+    dataSource: big,
+    keyField: 'id',
+    height: '400px',
+    allowEditing: false,
+    allowAdding: false,
+    allowDeleting: false,
+    allowFilterPopup: false,
+    pageSize: 50,
+    pageSizeOptions: [25, 50, 100, 200],
+    columns: [
+      { field:'id', caption:'#', width:70, align:'center' },
+      { field:'name', caption:'Tên' },
+      { field:'dept', caption:'Phòng ban' },
+      { field:'level', caption:'Cấp độ', width:100 },
+      { field:'salary', caption:'Lương', dataType:'currency', align:'right' },
+      { field:'score', caption:'Score', width:90, align:'center' },
+    ],
+  });
+  Toast.success(`⚡ 50,000 rows trong ${(performance.now()-t0).toFixed(0)}ms`);
+});
+document.getElementById('vs-jump')?.addEventListener('click', () => {
+  if(!vsGrid) { Toast.warning('Bấm Generate trước'); return; }
+  vsGrid.goToPage(500);
+  Toast.info('Trang 500 (~row 25,000)');
+});
+
+// ── VirtualScroll standalone (dùng trực tiếp, không qua ApexGrid) ──
+const vsData = Array.from({length:20000}, (_,i) => ({ id:i+1, name:`Máy AGV-${String(i+1).padStart(5,'0')}`, wiper:Math.floor(Math.random()*100), solder:Math.floor(Math.random()*100) }));
+const vsStandalone = new VirtualScroll(document.getElementById('vs-standalone'), {
+  rowHeight: 34,
+  buffer: 6,
+  renderFn: (startIdx, endIdx) => {
+    let html = '';
+    for (let i = startIdx; i <= endIdx; i++) {
+      const row = vsData[i];
+      if (!row) continue;
+      html += `<div style="height:34px;display:flex;align-items:center;gap:14px;padding:0 12px;border-bottom:1px solid var(--apx-border);font-size:13px">
+        <span style="color:var(--apx-text-muted);width:36px">#${row.id}</span>
+        <span style="flex:1">${row.name}</span>
+        <span style="color:#2563eb">Wiper ${row.wiper}%</span>
+        <span style="color:#7c3aed">Solder ${row.solder}%</span>
+      </div>`;
+    }
+    return html;
+  },
+});
+vsStandalone.setTotal(vsData.length);
+document.getElementById('vs-standalone-jump')?.addEventListener('click', () => vsStandalone.scrollToRow(10000));
+
+// ════════════════════════════════════════════════════════════
+// CHARTS
+// ════════════════════════════════════════════════════════════
+const avgSal = Math.round(employees.reduce((s,e) => s+e.salary, 0)/employees.length);
+const activeN = employees.filter(e => e.status === 'active').length;
+const seniorN = employees.filter(e => e.level === 'senior').length;
+
+new ChartPanel('#chart-panel', {
+  metrics: [
+    {label:'Tổng nhân viên', value:'18', color:'#2563eb', change:12, sparkData:[12,13,14,14,15,16,17,18]},
+    {label:'Active', value:String(activeN), color:'#16a34a', change:8, sparkData:[10,11,12,12,13,13,14,15]},
+    {label:'Lương TB', value:`${Math.round(avgSal/1e6)}M`, color:'#7c3aed', change:5, sparkData:[36,37,38,39,40,41,41,42]},
+    {label:'Senior+', value:String(seniorN), color:'#db2777', change:-2, sparkData:[8,8,9,9,8,8,7,7]},
+  ],
+  charts: [
+    {type:'donut', title:'Cơ cấu phòng ban', size:140, thickness:26, showLegend:true, animate:true,
+      data: deptList.map((d,i) => ({label:d.name.replace(/^\S+\s/,''), value:employees.filter(e=>e.dept===d.id).length, color:AVG_COLORS[i]}))},
+    {type:'bar', title:'Headcount theo cấp độ', width:280, height:130, animate:true, colors:['#2563eb'], showValues:true,
+      data: ['junior','mid','senior','lead'].map(l => ({label:l[0].toUpperCase()+l.slice(1), value:employees.filter(e=>e.level===l).length}))},
+    {type:'bar', title:'Lương TB theo PB (triệu)', width:280, height:130, animate:true, colors:['#7c3aed'], showValues:true,
+      data: deptList.slice(0,4).map(d => {const e=employees.filter(x=>x.dept===d.id);return{label:d.name.replace(/^\S+\s/,''),value:e.length?Math.round(e.reduce((s,x)=>s+x.salary,0)/e.length/1e6):0};})},
+  ],
+});
+
+// ── DonutChart & MiniBarChart standalone (không lồng trong ChartPanel) ──
+new DonutChart('#donut-standalone', {
+  data: [
+    { label: 'Đang chạy', value: 42, color: '#16a34a' },
+    { label: 'Cảnh báo', value: 9,  color: '#d97706' },
+    { label: 'Dừng',     value: 5,  color: '#dc2626' },
+  ],
+  size: 150, thickness: 26, showLegend: true,
+  centerText: '56', centerSub: 'tổng máy',
+  animate: true,
+});
+
+new MiniBarChart('#minibar-standalone', {
+  data: [
+    { label: 'Line 1', values: [820, 760] },
+    { label: 'Line 2', values: [910, 890] },
+    { label: 'Line 3', values: [680, 720] },
+    { label: 'Line 4', values: [1020, 980] },
+  ],
+  colors: ['#2563eb', '#94a3b8'],
+  width: 300, height: 150,
+  showLabels: true, showValues: true, animate: true,
+});
+
+// ════════════════════════════════════════════════════════════
+// COLUMN CHOOSER DEMO
+// ════════════════════════════════════════════════════════════
+const ccGrid = new ApexGrid('#grid-cc', {
+  dataSource: employees,
+  keyField: 'id',
+  height: '380px',
+  showRowNumbers: true,
+  pageSize: 8,
+  stateStoreKey: 'apx_demo_cc',
+  columns: [
+    { field:'id', caption:'ID', width:55, align:'center' },
+    { field:'name', caption:'Họ tên', width:200 },
+    { field:'dept', caption:'Phòng ban', lookup: { dataSource: deptList, valueExpr:'id', displayExpr:'name' } },
+    { field:'level', caption:'Cấp độ', width:100, align:'center' },
+    { field:'salary', caption:'Lương', dataType:'currency', align:'right' },
+    { field:'hireDate', caption:'Ngày vào', dataType:'date', width:110, align:'center' },
+    { field:'status', caption:'Trạng thái', lookup: { dataSource: statusList, valueExpr:'id', displayExpr:'name' } },
+  ],
+});
+
+// Attach ColumnChooser button to grid toolbar
+const ccChooser = new ColumnChooser(ccGrid, { title: 'Chọn cột hiển thị' });
+const ccBtn = document.createElement('button');
+ccBtn.className = 'apx-btn apx-btn-ghost';
+ccBtn.textContent = '⊞ Chọn cột';
+ccBtn.addEventListener('click', () => ccChooser.open());
+ccGrid._$toolbar?.querySelector('.apx-toolbar-left')?.appendChild(ccBtn);
+
+// ════════════════════════════════════════════════════════════
+// SPARKLINE IN GRID
+// ════════════════════════════════════════════════════════════
+const sparkGridData = employees.slice(0, 10).map(e => ({
+  ...e,
+  perf: [55,62,70,68,75,80,78,85].map(v => v + Math.floor(Math.random()*20-10)),
+  sales: [12,15,11,18].map(v => v + Math.floor(Math.random()*5-2)),
+}));
+
+new ApexGrid('#grid-spark', {
+  dataSource: sparkGridData,
+  keyField: 'id',
+  height: '400px',
+  allowEditing: false,
+  allowAdding: false,
+  allowDeleting: false,
+  allowFilterPopup: false,
+  pageSize: 10,
+  columns: [
+    { field:'id', caption:'ID', width:55, align:'center' },
+    { field:'name', caption:'Nhân viên', width:185 },
+    { field:'level', caption:'Cấp độ', width:90, align:'center' },
+    { field:'salary', caption:'Lương', dataType:'currency', align:'right', width:145 },
+    { field:'perf', caption:'Hiệu suất (area)', width:160,
+      cellTemplate: (val) => {
+        const d = document.createElement('div');
+        new Sparkline(d, {data:val, type:'area', color:'#2563eb', width:130, height:30, showDots:true, animate:true});
+        return d.outerHTML;
+      }},
+    { field:'sales', caption:'Doanh số (bar)', width:130,
+      cellTemplate: (val) => {
+        const d = document.createElement('div');
+        new Sparkline(d, {data:val, type:'bar', color:'#16a34a', width:100, height:30, animate:true});
+        return d.outerHTML;
+      }},
+  ],
+});
+
+// ════════════════════════════════════════════════════════════
+// FORM EMPLOYEE
+// ════════════════════════════════════════════════════════════
+const employeeForm = new ApexForm('#form-employee', {
+  colCount: 2,
+  labelMode: 'top',
+  showValidationSummary: true,
+  showRequiredMark: true,
+  formData: {
+    fullName:'', email:'', phone:'', dept:null, level:null,
+    salary:15000000, hireDate:null, bio:'', active:true, notify:false,
+  },
+  items: [
+    {
+      itemType:'group', caption:'Thông tin cơ bản', colCount:2,
+      items:[
+        { dataField:'fullName', label:'Họ và tên', editorType:'TextBox', colSpan:2,
+          validationRules:[{type:'required',message:'Họ tên là bắt buộc'},{type:'minLength',min:3}],
+          editorOptions:{placeholder:'Nguyễn Văn A'} },
+        { dataField:'email', label:'Email', editorType:'TextBox',
+          validationRules:[{type:'required'},{type:'email'}],
+          editorOptions:{mode:'email', placeholder:'user@company.com', prefix:'✉'} },
+        { dataField:'phone', label:'Điện thoại', editorType:'TextBox',
+          editorOptions:{mask:'0000 000 000', placeholder:'0xxx xxx xxx'} },
+      ]
+    },
+    {
+      itemType:'group', caption:'Thông tin công việc', colCount:2,
+      items:[
+        { dataField:'dept', label:'Phòng ban', editorType:'ComboBox',
+          validationRules:[{type:'required',message:'Chọn phòng ban'}],
+          editorOptions:{ dataSource:deptList, valueExpr:'id', displayExpr:'name', placeholder:'Chọn phòng ban...' }
+        },
+        { dataField:'level', label:'Cấp độ', editorType:'ComboBox',
+          validationRules:[{type:'required',message:'Chọn cấp độ'}],
+          editorOptions:{ dataSource:levelList, valueExpr:'id', displayExpr:'name' }
+        },
+        { dataField:'salary', label:'Lương (VNĐ)', editorType:'NumberBox',
+          editorOptions:{ min:5000000, step:500000, format:{currency:'VND',decimals:0} }
+        },
+        { dataField:'hireDate', label:'Ngày vào làm', editorType:'DateBox',
+          validationRules:[{type:'required',message:'Chọn ngày vào làm'}]
+        },
+      ]
+    },
+    {
+      itemType:'group', caption:'Thông tin thêm', colCount:2,
+      items:[
+        { dataField:'bio', label:'Giới thiệu', editorType:'TextArea', colSpan:2,
+          editorOptions:{ rows:3, maxLength:300, autoResize:true, showCounter:true }
+        },
+        { dataField:'active', label:'', editorType:'CheckBox', editorOptions:{text:'Đang làm việc (active)'} },
+        { dataField:'notify', label:'', editorType:'Switch',   editorOptions:{onText:'ON', offText:'OFF'} },
+      ]
+    },
+  ],
+});
+
+document.getElementById('btn-form-save').addEventListener('click', async () => {
+  const { isValid, errors } = await employeeForm.validate();
+  if (isValid) {
+    document.getElementById('form-result').textContent = JSON.stringify(employeeForm.getData(), null, 2);
+    toast('✓ Form hợp lệ — dữ liệu đã lưu');
+  } else {
+    document.getElementById('form-result').textContent = '✗ Errors:\n' + JSON.stringify(errors, null, 2);
+    toast('✗ Vui lòng kiểm tra các trường bắt buộc', 'error');
+    employeeForm.focusFirstInvalid();
+  }
+});
+document.getElementById('btn-form-reset').addEventListener('click', () => { employeeForm.reset(); toast('Form đã reset', 'info'); });
+document.getElementById('btn-form-get').addEventListener('click',  () => { document.getElementById('form-result').textContent = JSON.stringify(employeeForm.getData(), null, 2); });
+
+// ════════════════════════════════════════════════════════════
+// CASCADE FORM
+// ════════════════════════════════════════════════════════════
+const provinces = [
+  {id:1,name:'Hà Nội'},{id:2,name:'Hồ Chí Minh'},{id:3,name:'Đà Nẵng'},{id:4,name:'Cần Thơ'},
+];
+const districtsByProvince = {
+  1:[{id:11,name:'Ba Đình'},{id:12,name:'Hoàn Kiếm'},{id:13,name:'Tây Hồ'},{id:14,name:'Cầu Giấy'}],
+  2:[{id:21,name:'Quận 1'},{id:22,name:'Quận 3'},{id:23,name:'Bình Thạnh'},{id:24,name:'Thủ Đức'}],
+  3:[{id:31,name:'Hải Châu'},{id:32,name:'Thanh Khê'},{id:33,name:'Sơn Trà'},{id:34,name:'Ngũ Hành Sơn'}],
+  4:[{id:41,name:'Ninh Kiều'},{id:42,name:'Bình Thủy'},{id:43,name:'Cái Răng'},{id:44,name:'Ô Môn'}],
+};
+const wardsByDistrict = {
+  11:[{id:111,name:'Phúc Xá'},{id:112,name:'Trúc Bạch'},{id:113,name:'Vĩnh Phúc'}],
+  12:[{id:121,name:'Tràng Tiền'},{id:122,name:'Hàng Trống'},{id:123,name:'Hàng Gai'}],
+  21:[{id:211,name:'Bến Nghé'},{id:212,name:'Bến Thành'},{id:213,name:'Cầu Kho'}],
+  22:[{id:221,name:'Phường 1'},{id:222,name:'Phường 2'},{id:223,name:'Phường 3'}],
+  31:[{id:311,name:'Thạch Thang'},{id:312,name:'Hải Châu 1'},{id:313,name:'Thanh Bình'}],
+  41:[{id:411,name:'An Hòa'},{id:412,name:'An Nghiệp'},{id:413,name:'An Phú'}],
+};
+
+const cascadeForm = new ApexForm('#form-cascade', {
+  colCount: 3,
+  labelMode: 'top',
+  formData: { province: null, district: null, ward: null },
+  items: [
+    {
+      dataField: 'province', label: 'Tỉnh/Thành phố', editorType: 'ComboBox',
+      editorOptions: { dataSource: provinces, valueExpr: 'id', displayExpr: 'name', placeholder: 'Chọn tỉnh/thành...' },
+      validationRules: [{ type: 'required' }],
+      onValueChanged: async ({ value, component }) => {
+        const distEditor = component.getEditor('district');
+        const wardEditor = component.getEditor('ward');
+        distEditor.setValue(null, true);
+        wardEditor.setValue(null, true);
+        await distEditor.setDataSource(districtsByProvince[value] || []);
+        distEditor.setDisabled(!value);
+        wardEditor.setDisabled(true);
+        const pName = provinces.find(p=>p.id===value)?.name || '';
+        document.getElementById('cascade-out').textContent = pName ? `Tỉnh: ${pName}` : '—';
+      },
+    },
+    {
+      dataField: 'district', label: 'Quận/Huyện', editorType: 'ComboBox',
+      editorOptions: { dataSource: [], valueExpr: 'id', displayExpr: 'name', placeholder: 'Chọn quận/huyện...', disabled: true },
+      onValueChanged: async ({ value, component }) => {
+        const wardEditor = component.getEditor('ward');
+        wardEditor.setValue(null, true);
+        await wardEditor.setDataSource(wardsByDistrict[value] || []);
+        wardEditor.setDisabled(!value);
+        const pId   = cascadeForm.getData().province;
+        const pName = provinces.find(p=>p.id===pId)?.name || '';
+        const dData = districtsByProvince[pId] || [];
+        const dName = dData.find(d=>d.id===value)?.name || '';
+        if (pName && dName) document.getElementById('cascade-out').textContent = `${pName} › ${dName}`;
+      },
+    },
+    {
+      dataField: 'ward', label: 'Phường/Xã', editorType: 'ComboBox',
+      editorOptions: { dataSource: [], valueExpr: 'id', displayExpr: 'name', placeholder: 'Chọn phường/xã...', disabled: true },
+      onValueChanged: ({ value, component }) => {
+        const data = cascadeForm.getData();
+        const pName = provinces.find(p=>p.id===data.province)?.name || '';
+        const dData = districtsByProvince[data.province] || [];
+        const dName = dData.find(d=>d.id===data.district)?.name || '';
+        const wData = wardsByDistrict[data.district] || [];
+        const wName = wData.find(w=>w.id===value)?.name || '';
+        if (pName && dName && wName) {
+          document.getElementById('cascade-out').textContent = `${pName} › ${dName} › ${wName}`;
+        }
+      },
+    },
+  ],
+});
+
+// ════════════════════════════════════════════════════════════
+// QUERY BUILDER
+// ════════════════════════════════════════════════════════════
+new QueryBuilder('#query-builder', {
+  fields: [
+    { field:'name',     label:'Tên nhân viên', dataType:'string' },
+    { field:'salary',   label:'Lương',         dataType:'number' },
+    { field:'hireDate', label:'Ngày vào làm',  dataType:'date'   },
+    { field:'level',    label:'Cấp độ',        dataType:'string' },
+    { field:'dept',     label:'Phòng ban ID',  dataType:'number' },
+  ],
+  value: {
+    logic: 'and',
+    rules: [
+      { field:'salary', op:'>=', value:'30000000' },
+      { field:'level',  op:'=',  value:'senior' },
+    ],
+  },
+  onChange: (filter) => {
+    document.getElementById('qb-result').textContent = JSON.stringify(filter, null, 2);
+  },
+});
+// Initial render
+document.getElementById('qb-result').textContent = JSON.stringify({
+  logic:'and', rules:[{field:'salary',op:'>=',value:'30000000'},{field:'level',op:'=',value:'senior'}]
+}, null, 2);
+
+// ════════════════════════════════════════════════════════════
+// STANDALONE EDITORS
+// ════════════════════════════════════════════════════════════
+new TextBox('#ed-tb1', {
+  value: 'Nguyễn Văn An', label: '', placeholder: 'Nhập tên...',
+  clearButton: true,
+  validationRules: [{ type:'required' }],
+  onValueChanged: ({ value }) => { document.getElementById('ed-out').textContent = value || '—'; },
+});
+new TextBox('#ed-tb2', {
+  placeholder: '0xxx xxx xxx', label: '',
+  mask: '0000 000 000',
+});
+new TextBox('#ed-tb3', {
+  placeholder: '••••••••', label: '',
+  mode: 'password', showPasswordToggle: true,
+});
+new NumberBox('#ed-nb1', {
+  value: 5, min: 0, max: 100, step: 1, label: '',
+  showSpinButtons: true,
+  onValueChanged: ({ value }) => { document.getElementById('ed-out').textContent = `qty = ${value}`; },
+});
+new NumberBox('#ed-nb2', {
+  value: 1500000, min: 0, step: 100000, label: '',
+  format: { currency: 'VND', decimals: 0 },
+});
+
+// ════════════════════════════════════════════════════════════
+// DATA FOR COMBOBOX DEMO
+// ════════════════════════════════════════════════════════════
+const lineData = [
+  { id: 1, name: 'Line A - SMT', category: 'SMT', status: 'Active' },
+  { id: 2, name: 'Line B - DIP', category: 'DIP', status: 'Active' },
+  { id: 3, name: 'Line C - Assembly', category: 'Assembly', status: 'Maintenance' },
+  { id: 4, name: 'Line D - Testing', category: 'Testing', status: 'Active' },
+  { id: 5, name: 'Line E - Packing', category: 'Packing', status: 'Active' },
+  { id: 6, name: 'Line F - Warehouse', category: 'Warehouse', status: 'Inactive' },
+  { id: 7, name: 'Line G - QC', category: 'Quality', status: 'Active' },
+  { id: 8, name: 'Line H - R&D', category: 'Research', status: 'Active' }
+];
+
+// ════════════════════════════════════════════════════════════
+// MAKE RANDOM DATA FOR COMBOBOX - Generate 10,000 items for performance testing
+// ════════════════════════════════════════════════════════════
+function makeRandomLineData(count = 10000) {
+  console.time('makeRandomLineData');
+  const data = [];
+  const categories = ['SMT', 'DIP', 'Assembly', 'Testing', 'Packing', 'Warehouse', 'Quality', 'Research', 'Production', 'Logistics'];
+  const statuses = ['Active', 'Inactive', 'Maintenance', 'Calibration', 'Setup'];
+  const prefixes = ['Line', 'Station', 'Cell', 'Unit', 'Zone', 'Area'];
+  const suffixes = ['Alpha', 'Beta', 'Gamma', 'Delta', 'Epsilon', 'Zeta', 'Eta', 'Theta'];
+  
+  for (let i = 1; i <= count; i++) {
+    const prefix = prefixes[Math.floor(Math.random() * prefixes.length)];
+    const suffix = suffixes[Math.floor(Math.random() * suffixes.length)];
+    const category = categories[Math.floor(Math.random() * categories.length)];
+    const status = statuses[Math.floor(Math.random() * statuses.length)];
+    
+    data.push({
+      id: i,
+      name: `${prefix} ${i} - ${category} (${suffix})`,
+      category: category,
+      status: status,
+      description: `Description for ${prefix} ${i}`,
+      createdDate: new Date(2020 + Math.floor(Math.random() * 4), Math.floor(Math.random() * 12), Math.floor(Math.random() * 28) + 1).toISOString().slice(0, 10)
+    });
+  }
+  
+  console.timeEnd('makeRandomLineData');
+  console.log(`Generated ${count} ComboBox items`);
+  return data;
+}
+
+// Cache for ComboBox test data
+let comboBoxTestData = null;
+function getComboBoxTestData(count = 10000) {
+  if (!comboBoxTestData) {
+    comboBoxTestData = makeRandomLineData(count);
+  }
+  return comboBoxTestData;
+}
+
+// ════════════════════════════════════════════════════════════
+// COMBOBOX PERFORMANCE TEST FUNCTIONS
+// ════════════════════════════════════════════════════════════
+let singleComboInstance = null;
+let multiComboInstance = null;
+
+window.loadComboBox10k = function() {
+  const statusEl = document.getElementById('cb-perf-status');
+  statusEl.textContent = '⏳ Đang tạo 10,000 items...';
+  
+  setTimeout(() => {
+    const startTime = performance.now();
+    const data10k = getComboBoxTestData(10000);
+    const genTime = performance.now() - startTime;
+    
+    statusEl.textContent = `⏳ Đang load vào ComboBox... (generated ${data10k.length} items in ${(genTime/1000).toFixed(2)}s)`;
+    
+    setTimeout(() => {
+      // Destroy old instances if exist
+      if (singleComboInstance) singleComboInstance.destroy();
+      if (multiComboInstance) multiComboInstance.destroy();
+      
+      const loadStart = performance.now();
+      
+      // Recreate ComboBoxes with 10k items
+      singleComboInstance = new ComboBox('#cb-single', {
+        dataSource: data10k,
+        valueExpr: 'id',
+        displayExpr: 'name',
+        multiSelect: false,
+        searchEnabled: true,
+        placeholder: 'Chọn line (10k items)...',
+        showClearButton: true,
+        maxHeight: 300,
+        onValueChanged: function(e) {
+          document.getElementById('cb-single-out').textContent = `ID: ${e.value}`;
+          logEv('cb-single-log', 'onValueChanged', `Selected: ${e.value}`, 'success');
+        },
+        onItemsLoaded: function(items) { 
+          logEv('cb-single-log', 'onItemsLoaded', `${items.length} items`, 'success'); 
+        }
+      });
+      
+      multiComboInstance = new ComboBox('#cb-multi', {
+        dataSource: data10k,
+        valueExpr: 'id',
+        displayExpr: 'name',
+        multiSelect: true,
+        multiSelectOptions: {
+          showSelectAll: true,
+          showConfirm: true,
+          maxTags: 5,
+          placeholder: 'Chọn nhiều line (10k items)...',
+          confirmText: 'Áp dụng',
+          cancelText: 'Hủy',
+          selectAllText: 'Chọn tất cả'
+        },
+        searchEnabled: true,
+        showClearButton: true,
+        maxHeight: 300,
+        onValueChanged: function(e) {
+          const values = e.values || [];
+          document.getElementById('cb-multi-out').textContent = values.length > 0 
+            ? `${values.length} items: [${values.join(', ')}]`
+            : '—';
+          logEv('cb-multi-log', 'onValueChanged', `${values.length} values`, 'success');
+        },
+        onItemsLoaded: function(items) { 
+          logEv('cb-multi-log', 'onItemsLoaded', `${items.length} items`, 'success'); 
+        }
+      });
+      
+      const loadTime = performance.now() - loadStart;
+      
+      statusEl.innerHTML = `✅ <strong>Loaded 10,000 items!</strong><br>
+        • Generate: ${(genTime/1000).toFixed(2)}s<br>
+        • ComboBox load: ${(loadTime/1000).toFixed(2)}s<br>
+        • Total: ${((genTime + loadTime)/1000).toFixed(2)}s`;
+      
+      Toast.success(`🚀 Loaded 10k ComboBox items in ${((genTime + loadTime)/1000).toFixed(2)}s!`);
+    }, 50);
+  }, 50);
+};
+
+window.loadComboBoxNormal = function() {
+  const statusEl = document.getElementById('cb-perf-status');
+  statusEl.textContent = '⏳ Loading normal items...';
+  
+  setTimeout(() => {
+    const startTime = performance.now();
+    
+    // Destroy old instances
+    if (singleComboInstance) singleComboInstance.destroy();
+    if (multiComboInstance) multiComboInstance.destroy();
+    
+    // Recreate with normal data
+    singleComboInstance = new ComboBox('#cb-single', {
+      dataSource: lineData,
+      valueExpr: 'id',
+      displayExpr: 'name',
+      multiSelect: false,
+      searchEnabled: true,
+      placeholder: 'Chọn line...',
+      showClearButton: true,
+      maxHeight: 300,
+      onValueChanged: function(e) {
+        document.getElementById('cb-single-out').textContent = `ID: ${e.value}`;
+        logEv('cb-single-log', 'onValueChanged', `Selected: ${e.value}`, 'success');
+        Toast.show({ message: `📋 Đã chọn: ${e.value}`, type: 'success', duration: 2000 });
+      },
+      onFocus: function() { logEv('cb-single-log', 'onFocus', 'Focus', 'info'); },
+      onBlur: function() { logEv('cb-single-log', 'onBlur', 'Blur', 'info'); },
+      onItemsLoaded: function(items) { logEv('cb-single-log', 'onItemsLoaded', `${items.length} items`, 'success'); }
+    });
+    
+    multiComboInstance = new ComboBox('#cb-multi', {
+      dataSource: lineData,
+      valueExpr: 'id',
+      displayExpr: 'name',
+      multiSelect: true,
+      multiSelectOptions: {
+        showSelectAll: true,
+        showConfirm: true,
+        maxTags: 5,
+        placeholder: 'Chọn nhiều line...',
+        confirmText: 'Áp dụng',
+        cancelText: 'Hủy',
+        selectAllText: 'Chọn tất cả'
+      },
+      searchEnabled: true,
+      showClearButton: true,
+      maxHeight: 300,
+      onValueChanged: function(e) {
+        const values = e.values || [];
+        document.getElementById('cb-multi-out').textContent = values.length > 0 
+          ? `${values.length} items: [${values.join(', ')}]`
+          : '—';
+        logEv('cb-multi-log', 'onValueChanged', `${values.length} values: [${values.join(', ')}]`, 'success');
+        Toast.show({ message: `📋 Đã chọn ${values.length} giá trị`, type: 'success', duration: 2000 });
+      },
+      onSelectionChanged: function(e) {
+        const action = e.added ? '✅ Thêm' : e.removed ? '❌ Bỏ' : '📝 Chọn';
+        logEv('cb-multi-log', 'onSelectionChanged', `${action} "${e.value}" (Total: ${e.values?.length || 0})`, 'info');
+      },
+      onSelectAll: function(e) {
+        logEv('cb-multi-log', 'onSelectAll', `Select all ${e.values?.length} items`, 'success');
+      },
+      onDeselectAll: function() {
+        logEv('cb-multi-log', 'onDeselectAll', 'Deselect all', 'info');
+        document.getElementById('cb-multi-out').textContent = '—';
+      },
+      onItemsLoaded: function(items) { logEv('cb-multi-log', 'onItemsLoaded', `${items.length} items`, 'success'); }
+    });
+    
+    const loadTime = performance.now() - startTime;
+    
+    statusEl.textContent = `✅ Loaded ${lineData.length} items in ${(loadTime/1000).toFixed(3)}s`;
+    Toast.success(`📋 Loaded ${lineData.length} normal items`);
+  }, 50);
+};
+
+// ════════════════════════════════════════════════════════════
+// SINGLE COMBOBOX (multiSelect: false)
+// ════════════════════════════════════════════════════════════
+singleComboInstance = new ComboBox('#cb-single', {
+  dataSource: lineData,
+  valueExpr: 'id',
+  displayExpr: 'name',
+  multiSelect: false,  // Single mode
+  searchEnabled: true,
+  placeholder: 'Chọn line...',
+  showClearButton: true,
+  maxHeight: 300,
+  onValueChanged: function(e) {
+    document.getElementById('cb-single-out').textContent = `ID: ${e.value}`;
+    logEv('cb-single-log', 'onValueChanged', `Selected: ${e.value}`, 'success');
+    Toast.show({ message: `📋 Đã chọn: ${e.value}`, type: 'success', duration: 2000 });
+  },
+  onFocus: function() { logEv('cb-single-log', 'onFocus', 'Focus', 'info'); },
+  onBlur: function() { logEv('cb-single-log', 'onBlur', 'Blur', 'info'); },
+  onItemsLoaded: function(items) { logEv('cb-single-log', 'onItemsLoaded', `${items.length} items`, 'success'); }
+});
+
+// ════════════════════════════════════════════════════════════
+// MULTI COMBOBOX (multiSelect: true)
+// ════════════════════════════════════════════════════════════
+new ComboBox('#cb-multi', {
+  dataSource: lineData,
+  valueExpr: 'id',
+  displayExpr: 'name',
+  multiSelect: true,  // Multi mode
+  multiSelectOptions: {
+    showSelectAll: true,
+    showConfirm: true,
+    maxTags: 5,
+    placeholder: 'Chọn nhiều line...',
+    confirmText: 'Áp dụng',
+    cancelText: 'Hủy',
+    selectAllText: 'Chọn tất cả'
+  },
+  searchEnabled: true,
+  showClearButton: true,
+  maxHeight: 300,
+  onValueChanged: function(e) {
+    const values = e.values || [];
+    document.getElementById('cb-multi-out').textContent = values.length > 0 
+      ? `${values.length} items: [${values.join(', ')}]`
+      : '—';
+    logEv('cb-multi-log', 'onValueChanged', `${values.length} values: [${values.join(', ')}]`, 'success');
+    Toast.show({ message: `📋 Đã chọn ${values.length} giá trị`, type: 'success', duration: 2000 });
+  },
+  onSelectionChanged: function(e) {
+    const action = e.added ? '✅ Thêm' : e.removed ? '❌ Bỏ' : '📝 Chọn';
+    logEv('cb-multi-log', 'onSelectionChanged', `${action} "${e.value}" (Total: ${e.values?.length || 0})`, 'info');
+  },
+  onSelectAll: function(e) {
+    logEv('cb-multi-log', 'onSelectAll', `Select all ${e.values?.length} items`, 'success');
+  },
+  onDeselectAll: function() {
+    logEv('cb-multi-log', 'onDeselectAll', 'Deselect all', 'info');
+    document.getElementById('cb-multi-out').textContent = '—';
+  },
+  onItemsLoaded: function(items) { logEv('cb-multi-log', 'onItemsLoaded', `${items.length} items`, 'success'); }
+});
+
+// ════════════════════════════════════════════════════════════
+// ORIGINAL COMBOBOX DEMOS (deprecated style)
+// ════════════════════════════════════════════════════════════
+new ComboBox('#cb-local', {
+  dataSource: deptList, valueExpr: 'id', displayExpr: 'name',
+  value: 1, searchEnabled: true,
+  onValueChanged: ({ value }) => { document.getElementById('cb-out').textContent = `id = ${value}`; },
+});
+
+const countries = [
+  { code:'VN',name:'Việt Nam',flag:'🇻🇳'}, {code:'US',name:'United States',flag:'🇺🇸'},
+  { code:'JP',name:'Japan',flag:'🇯🇵'},    {code:'KR',name:'South Korea',flag:'🇰🇷'},
+  { code:'SG',name:'Singapore',flag:'🇸🇬'},{code:'DE',name:'Germany',flag:'🇩🇪'},
+];
+new ComboBox('#cb-country', {
+  dataSource: countries, valueExpr: 'code', displayExpr: 'name',
+  value: 'VN', searchEnabled: true,
+  itemTemplate: (item) => `${item.flag} ${item.name}`,
+  onValueChanged: ({ value }) => { document.getElementById('cb-out').textContent = `code = ${value}`; },
+});
+
+// ════════════════════════════════════════════════════════════
+// TAGBOX (multi-select, cập nhật tức thì — thay dxTagBox)
+// ════════════════════════════════════════════════════════════
+const agvList = [
+  { name: 'AGV01' }, { name: 'AGV02' }, { name: 'AGV03' },
+  { name: 'AGV04' }, { name: 'AGV05' }, { name: 'AGV06' },
+];
+new TagBox('#tagbox-demo-1', {
+  dataSource: agvList,
+  valueExpr: 'name',
+  displayExpr: 'name',
+  placeholder: 'Chọn AGV...',
+  onValueChanged: function (e) {
+    document.getElementById('tagbox-demo-1-out').textContent = e.value.length ? `[${e.value.join(', ')}]` : '—';
+    logEv('tagbox-demo-1-log', 'onValueChanged', e.value, 'success');
+  },
+});
+
+// ════════════════════════════════════════════════════════════
+// POPUP (thay dxPopup)
+// ════════════════════════════════════════════════════════════
+const barcodePopup = new ApexPopup('#popup-barcode-1', {
+  width: 420,
+  height: 260,
+  title: 'Nhập Barcode',
+  showTitle: true,
+  visible: false,
+  dragEnabled: true,
+  closeOnOutsideClick: true,
+  contentTemplate: function (container) {
+    const wrap = document.createElement('div');
+    wrap.innerHTML = `<div class="demo-lbl" style="margin-bottom:8px">Barcode</div>
+      <input type="text" class="apx-input" id="popup-barcode-input" placeholder="Quét hoặc gõ barcode..." autocomplete="off" style="width:100%">`;
+    container.appendChild(wrap);
+  },
+  toolbarItems: [
+    { toolbar: 'bottom', location: 'before', icon: 'floppy', text: 'Lưu', onClick: () => {
+      const val = document.getElementById('popup-barcode-input')?.value || '';
+      document.getElementById('popup-demo-out').textContent = `Đã lưu barcode: ${val || '(trống)'}`;
+      logEv('cb-single-log', 'popup:save', val, 'success');
+      barcodePopup.hide();
+    }},
+    { toolbar: 'bottom', location: 'after', text: 'Đóng', onClick: () => barcodePopup.hide() },
+  ],
+  onShown: () => { document.getElementById('popup-demo-out').textContent = 'Popup đang mở...'; },
+  onHidden: () => { if (document.getElementById('popup-demo-out').textContent === 'Popup đang mở...') document.getElementById('popup-demo-out').textContent = 'Đã đóng (không lưu)'; },
+});
+document.getElementById('btn-open-popup').addEventListener('click', () => barcodePopup.show());
+
+const simplePopup = new ApexPopup('#popup-barcode-2', {
+  width: 360,
+  height: 180,
+  showTitle: false,
+  visible: false,
+  dragEnabled: false,
+  closeOnOutsideClick: true,
+  contentTemplate: function (container) {
+    const p = document.createElement('p');
+    p.style.textAlign = 'center';
+    p.textContent = 'Popup không tiêu đề — bấm ra ngoài để đóng.';
+    container.appendChild(p);
+  },
+});
+document.getElementById('btn-open-popup-2').addEventListener('click', () => simplePopup.show());
+
+// ════════════════════════════════════════════════════════════
+// TABPANEL (thay dxTabPanel) — mỗi tab render 1 ComboBox nhỏ, lazy
+// ════════════════════════════════════════════════════════════
+new ApexTabPanel('#tabpanel-demo-1', {
+  height: 'auto',
+  animationEnabled: true,
+  items: [{ title: 'LINE FRONT' }, { title: 'LINE BACKGLASS' }, { title: 'BUFFER' }],
+  onSelectionChanged: function (e) {
+    document.getElementById('tabpanel-demo-out').textContent = `Tab đang chọn: ${e.addedItems[0].title}`;
+  },
+  itemTemplate: function (data, index, element) {
+    const label = document.createElement('div');
+    label.className = 'demo-lbl';
+    label.style.marginBottom = '8px';
+    label.textContent = `Nội dung tab "${data.title}" — render 1 lần lúc ${now()}`;
+    element.appendChild(label);
+    const comboHost = document.createElement('div');
+    comboHost.className = 'apx-editor-wrap';
+    comboHost.style.position = 'relative';
+    comboHost.style.maxWidth = '320px';
+    element.appendChild(comboHost);
+    new ComboBox(comboHost, {
+      dataSource: lineData,
+      valueExpr: 'id', displayExpr: 'name',
+      placeholder: `Chọn line cho ${data.title}...`,
+    });
+  },
+});
+
+// ════════════════════════════════════════════════════════════
+// SCROLLVIEW (thay dxScrollView)
+// ════════════════════════════════════════════════════════════
+(function () {
+  const host = document.getElementById('scrollview-demo-1');
+  for (let i = 1; i <= 8; i++) {
+    const row = document.createElement('div');
+    row.className = 'demo-lbl';
+    row.style.padding = '10px 4px';
+    row.style.borderBottom = '1px solid var(--apx-border)';
+    row.textContent = `Dòng dữ liệu #${i}`;
+    host.appendChild(row);
+  }
+  let loadCount = 0;
+  new ScrollView(host, {
+    onReachBottom: () => {
+      loadCount++;
+      document.getElementById('scrollview-demo-out').textContent = `Đã chạm đáy — tự tải thêm lần ${loadCount}`;
+      for (let i = 0; i < 4; i++) {
+        const row = document.createElement('div');
+        row.className = 'demo-lbl';
+        row.style.padding = '10px 4px';
+        row.style.borderBottom = '1px solid var(--apx-border)';
+        row.textContent = `Dòng tải thêm #${loadCount}.${i + 1}`;
+        host.appendChild(row);
+      }
+    },
+  });
+})();
+
+// ════════════════════════════════════════════════════════════
+// DATEBOX (thay dxDateBox) — độc lập, không cần ApexForm
+// ════════════════════════════════════════════════════════════
+new DateBox('#datebox-demo-1', { type: 'date', value: '2026-08-02' });
+new DateBox('#datebox-demo-2', { type: 'datetime', value: '2026-08-02T14:30' });
+new DateBox('#datebox-demo-3', { type: 'time', value: '14:30' });
+
+// ════════════════════════════════════════════════════════════
+// RADIOGROUP / SWITCH (thay dxRadioGroup / dxSwitch)
+// ════════════════════════════════════════════════════════════
+new RadioGroup('#radiogroup-demo-1', {
+  items: [{ value: 'auto', text: 'Tự động' }, { value: 'manual', text: 'Thủ công' }, { value: 'off', text: 'Tắt' }],
+  value: 'auto',
+  onValueChanged: (e) => { document.getElementById('radiogroup-demo-out').textContent = `Chế độ: ${e.value}`; },
+});
+new Switch('#switch-demo-1', {
+  value: true, onText: 'BẬT', offText: 'TẮT',
+  onValueChanged: (e) => { document.getElementById('radiogroup-demo-out').textContent = `Switch: ${e.value}`; },
+});
+
+// ════════════════════════════════════════════════════════════
+// CHECKBOX / TEXTAREA (standalone — trước đây chỉ có ví dụ lồng trong ApexForm)
+// ════════════════════════════════════════════════════════════
+new CheckBox('#checkbox-demo-1', {
+  value: true,
+  text: 'Đang làm việc (active)',
+  onValueChanged: (e) => { document.getElementById('checkbox-textarea-out').textContent = `CheckBox: ${e.value}`; },
+});
+new CheckBox('#checkbox-demo-2', {
+  value: false,
+  disabled: true,
+  text: 'Đã nghỉ việc (readonly)',
+});
+new TextArea('#textarea-demo-1', {
+  value: 'Nhân viên kỹ thuật, phụ trách bảo trì line hàn.',
+  rows: 4,
+  maxLength: 160,
+  showCounter: true,
+  autoResize: true,
+  placeholder: 'Nhập giới thiệu ngắn...',
+  validationRules: [{ type: 'required', message: 'Trường này bắt buộc' }],
+  onValueChanged: (e) => { document.getElementById('checkbox-textarea-out').textContent = `TextArea (${e.value.length} ký tự): ${e.value.slice(0, 40)}${e.value.length > 40 ? '…' : ''}`; },
+});
+
+// ════════════════════════════════════════════════════════════
+// RANGESLIDER (thay dxRangeSlider)
+// ════════════════════════════════════════════════════════════
+new RangeSlider('#rangeslider-demo-1', {
+  min: 0, max: 100, start: 20, end: 80,
+  format: (v) => `${v}%`,
+  onValueChanged: (e) => { document.getElementById('rangeslider-demo-out').textContent = `Khoảng: ${e.start}% – ${e.end}%`; },
+});
+
+// ════════════════════════════════════════════════════════════
+// DROPDOWNBOX (thay dxDropDownBox) — nội dung tự do trong dropdown
+// ════════════════════════════════════════════════════════════
+new DropDownBox('#dropdownbox-demo-1', {
+  placeholder: 'Chọn khu vực...',
+  displayValue: (v) => v ? `Zone ${v}` : '',
+  contentTemplate: (container, component) => {
+    container.innerHTML = '<div class="demo-lbl" style="margin-bottom:8px">Chọn 1 zone tuỳ ý:</div>';
+    ['A', 'B', 'C', 'D'].forEach(z => {
+      const btn = document.createElement('button');
+      btn.className = 'apx-btn apx-btn-ghost';
+      btn.style.marginRight = '6px';
+      btn.textContent = `Zone ${z}`;
+      btn.addEventListener('click', () => {
+        component.setValue(z);
+        document.getElementById('dropdownbox-demo-out').textContent = `Đã chọn: Zone ${z}`;
+        component.close();
+      });
+      container.appendChild(btn);
+    });
+  },
+});
+
+// ════════════════════════════════════════════════════════════
+// LOOKUP (thay dxLookup) — popup toàn phần có search
+// ════════════════════════════════════════════════════════════
+new Lookup('#lookup-demo-1', {
+  dataSource: [{ name: 'AGV01' }, { name: 'AGV02' }, { name: 'AGV03' }, { name: 'AGV04' }, { name: 'AGV05' }],
+  valueExpr: 'name', displayExpr: 'name',
+  title: 'Chọn AGV', placeholder: 'Chọn AGV...',
+  onValueChanged: (e) => { document.getElementById('lookup-demo-out').textContent = `Đã chọn: ${e.value ?? '—'}`; },
+});
+
+// ════════════════════════════════════════════════════════════
+// VALIDATIONSUMMARY (thay dxValidationSummary) — độc lập, không qua ApexForm
+// ════════════════════════════════════════════════════════════
+(function () {
+  const usernameEditor = new TextBox('#vs-demo-username', {
+    placeholder: 'Nhập tên đăng nhập...',
+    validationRules: [{ type: 'required', message: 'Tên đăng nhập là bắt buộc' }],
+  });
+  const emailEditor = new TextBox('#vs-demo-email', {
+    placeholder: 'Nhập email...',
+    validationRules: [
+      { type: 'required', message: 'Email là bắt buộc' },
+      { type: 'email', message: 'Email không hợp lệ' },
+    ],
+  });
+  const summary = new ValidationSummary('#vs-demo-summary', {
+    labels: { username: 'Tên đăng nhập', email: 'Email' },
+    onErrorClick: (field, editor) => editor?.focus?.(),
+  });
+  summary.registerEditor('username', usernameEditor, 'Tên đăng nhập');
+  summary.registerEditor('email', emailEditor, 'Email');
+  document.getElementById('vs-demo-btn').addEventListener('click', () => {
+    summary.validateAll();
+  });
+})();
+
+// ════════════════════════════════════════════════════════════
+// APEXCHART (thay dxChart) — wrap Chart.js
+// ════════════════════════════════════════════════════════════
+new ApexChart('#apexchart-demo-1', {
+  dataSource: [
+    { month: 'T1', revenue: 120, cost: 90 }, { month: 'T2', revenue: 145, cost: 95 },
+    { month: 'T3', revenue: 132, cost: 100 }, { month: 'T4', revenue: 160, cost: 98 },
+    { month: 'T5', revenue: 178, cost: 105 }, { month: 'T6', revenue: 190, cost: 110 },
+  ],
+  commonSeriesSettings: { argumentField: 'month', type: 'line' },
+  series: [
+    { valueField: 'revenue', name: 'Doanh thu (triệu)' },
+    { valueField: 'cost', name: 'Chi phí (triệu)', type: 'bar', axis: 'secondary' },
+  ],
+  valueAxis: [{ name: 'primary', title: 'Doanh thu' }, { name: 'secondary', position: 'right', title: 'Chi phí' }],
+  legend: { visible: true },
+  zoomAndPan: { argumentAxis: 'both' },
+});
+
+// ════════════════════════════════════════════════════════════
+// GAUGE (thay dxCircularGauge/dxLinearGauge/dxBarGauge)
+// ════════════════════════════════════════════════════════════
+new CircularGauge('#gauge-demo-circular', {
+  value: 68, min: 0, max: 100, unit: '°C', decimals: 0, size: 200,
+  ranges: [{ from: 0, to: 60, color: '#16a34a' }, { from: 60, to: 85, color: '#f59e0b' }, { from: 85, to: 100, color: '#dc2626' }],
+});
+new LinearGauge('#gauge-demo-linear', {
+  value: 72, min: 0, max: 100, unit: '%', width: 260,
+  ranges: [{ from: 0, to: 70, color: '#2563eb' }, { from: 70, to: 90, color: '#f59e0b' }, { from: 90, to: 100, color: '#dc2626' }],
+});
+new BarGauge('#gauge-demo-bar', {
+  values: [82, 67, 91], labels: ['Line A', 'Line B', 'Line C'], min: 0, max: 100, width: 260,
+  colors: ['#2563eb', '#7c3aed', '#16a34a'],
+});
+
+// ════════════════════════════════════════════════════════════
+// APEXMAP (thay dxMap) — wrap Leaflet, mode:'floorplan' cho sơ đồ nhà xưởng
+// ════════════════════════════════════════════════════════════
+new ApexMap('#apexmap-demo-1', {
+  mode: 'floorplan',
+  imageUrl: null,           // demo không có ảnh sơ đồ thật — nền trống, chỉ hiện marker
+  imageWidth: 800, imageHeight: 500,
+  markers: [
+    { x: 150, y: 120, label: 'AGV01', color: '#16a34a' },
+    { x: 420, y: 260, label: 'AGV02', color: '#2563eb' },
+    { x: 620, y: 90,  label: 'AGV03 — lỗi cảm biến', color: '#dc2626' },
+  ],
+  onMarkerClick: (e) => { document.getElementById('apexmap-demo-out').textContent = `Đã bấm: ${e.marker.label}`; },
+});
+
+// ════════════════════════════════════════════════════════════
+// TREELIST (thay dxTreeList) — Zone > Line > Buffer
+// ════════════════════════════════════════════════════════════
+new TreeList('#treelist-demo-1', {
+  dataSource: [
+    { id: 1, parentId: null, name: 'Zone A', type: 'Zone', status: 'Hoạt động' },
+    { id: 2, parentId: 1,    name: 'Line A1', type: 'Line', status: 'Hoạt động' },
+    { id: 3, parentId: 2,    name: 'Buffer A1-F', type: 'Buffer', status: 'Đầy' },
+    { id: 4, parentId: 2,    name: 'Buffer A1-B', type: 'Buffer', status: 'Trống' },
+    { id: 5, parentId: 1,    name: 'Line A2', type: 'Line', status: 'Bảo trì' },
+    { id: 6, parentId: 5,    name: 'Buffer A2-F', type: 'Buffer', status: 'Trống' },
+    { id: 7, parentId: null, name: 'Zone B', type: 'Zone', status: 'Hoạt động' },
+    { id: 8, parentId: 7,    name: 'Line B1', type: 'Line', status: 'Hoạt động' },
+  ],
+  keyField: 'id',
+  parentIdField: 'parentId',
+  autoExpandAll: true,
+  columns: [
+    { field: 'name', caption: 'Tên', width: 260 },
+    { field: 'type', caption: 'Loại', width: 100 },
+    { field: 'status', caption: 'Trạng thái', width: 140 },
+  ],
+  allowEditing: false,
+  allowSearch: true,
+  height: 360,
+});
+
+// ════════════════════════════════════════════════════════════
+// SIDEBAR ACTIVE SCROLL
+// ════════════════════════════════════════════════════════════
+const sections = document.querySelectorAll('.section');
+const navLinks = document.querySelectorAll('.nav-link');
+const io = new IntersectionObserver(entries => {
+  entries.forEach(e => {
+    if (e.isIntersecting) {
+      navLinks.forEach(n => n.classList.remove('active'));
+      const target = document.querySelector(`.nav-link[data-target="${e.target.id}"]`);
+      target?.classList.add('active');
+    }
+  });
+}, { rootMargin: '-60px 0px -70% 0px' });
+sections.forEach(s => io.observe(s));
+
+navLinks.forEach(link => {
+  link.addEventListener('click', () => {
+    const el = document.getElementById(link.dataset.target);
+    el?.scrollIntoView({ behavior: 'smooth' });
+  });
+});
+
+// ════════════════════════════════════════════════════════════
+// NOTIFICATIONS
+// ════════════════════════════════════════════════════════════
+document.getElementById('btn-toast-success').addEventListener('click', () => {
+  Toast.success('✓ Đã lưu hồ sơ nhân viên thành công!');
+});
+document.getElementById('btn-toast-info').addEventListener('click', () => {
+  Toast.info('Có 3 bản ghi mới cần xem xét', {
+    duration: 5000,
+    action: { label: 'Xem ngay', onClick: () => Toast.success('Đang chuyển hướng...') },
+  });
+});
+document.getElementById('btn-toast-warning').addEventListener('click', () => {
+  Toast.warning('Phiên làm việc sắp hết hạn (5 phút)', { duration: 5000 });
+});
+document.getElementById('btn-toast-error').addEventListener('click', () => {
+  Toast.error('✕ Không thể kết nối đến máy chủ. Vui lòng thử lại.');
+});
+
+document.getElementById('btn-confirm').addEventListener('click', async () => {
+  const ok = await ConfirmDialog.confirm(
+    'Bạn có muốn lưu các thay đổi chưa được lưu không?',
+    'Lưu thay đổi'
+  );
+  document.getElementById('notif-out').textContent = ok ? '→ User clicked: Đồng ý' : '→ User clicked: Hủy';
+});
+document.getElementById('btn-danger-confirm').addEventListener('click', async () => {
+  const ok = await ConfirmDialog.show({
+    title:   'Xác nhận xóa',
+    message: 'Thao tác này sẽ xóa vĩnh viễn tất cả dữ liệu đã chọn và không thể hoàn tác.',
+    type:    'danger',
+    okText:  'Xóa vĩnh viễn',
+  });
+  document.getElementById('notif-out').textContent = ok ? '→ User confirmed DELETE' : '→ User cancelled';
+});
+
+const progressBar = new ProgressBar('#progress-demo', { value: 30, color: '#2563eb', animated: true });
+document.getElementById('btn-progress-inc').addEventListener('click', () => progressBar.increment(10));
+document.getElementById('btn-progress-full').addEventListener('click', () => { progressBar.complete(); Toast.success('Hoàn thành 100%!'); });
+document.getElementById('btn-progress-reset').addEventListener('click', () => progressBar.reset());
+
+// ── Tooltip ── (btn-tip-1 dùng data-tip có sẵn trong HTML, 2 cái còn lại gắn bằng JS)
+Tooltip.attach(document.getElementById('tip-btn-2'), 'Xóa vĩnh viễn — không thể hoàn tác');
+Tooltip.attach(document.getElementById('tip-btn-3'), 'Máy đang chạy bình thường (online)');
+
+// ── Badge ──
+const notifBadge = new Badge('#badge-host-1', { value: 3, max: 9, color: '#dc2626' });
+const msgBadge   = new Badge('#badge-host-2', { dot: true, color: '#16a34a' });
+document.getElementById('btn-badge-inc').addEventListener('click', () => notifBadge.increment());
+document.getElementById('btn-badge-reset').addEventListener('click', () => { notifBadge.reset(); msgBadge.hide(); });
+
+// ════════════════════════════════════════════════════════════
+// AI SEARCH GRID
+// ════════════════════════════════════════════════════════════
+const aiGrid = new ApexGrid('#grid-ai', {
+  dataSource: employees,
+  keyField: 'id',
+  height: '380px',
+  showRowNumbers: true,
+  pageSize: 9,
+  allowEditing: false, allowAdding: false, allowDeleting: false,
+  allowFilterPopup: true, allowSearch: false,
+  columns: [
+    { field:'id',    caption:'ID',      width:55, align:'center' },
+    { field:'name',  caption:'Nhân viên', width:190 },
+    { field:'dept',  caption:'Phòng ban',
+      lookup: { dataSource: deptList, valueExpr:'id', displayExpr:'name' }
+    },
+    { field:'level',  caption:'Cấp độ',  width:100, align:'center' },
+    { field:'salary', caption:'Lương',   dataType:'currency', width:155, align:'right' },
+    { field:'status', caption:'Trạng thái', width:120, align:'center',
+      lookup: { dataSource: statusList, valueExpr:'id', displayExpr:'name' }
+    },
+  ],
+});
+
+const aiParser = new AIParser({
+  fields: [
+    { field:'name',   label:'tên',       dataType:'string'   },
+    { field:'salary', label:'lương',     dataType:'currency' },
+    { field:'level',  label:'cấp độ',   dataType:'string'   },
+    { field:'status', label:'trạng thái',dataType:'string'   },
+    { field:'dept',   label:'phòng ban', dataType:'number'   },
+  ],
+  useAPI: false,
+});
+
+new AISearchBar('#ai-search-bar', {
+  parser: aiParser,
+  onFilter: (filter) => {
+    // Apply filter to the AI grid
+    aiGrid.clearFilters();
+    if (filter?.rules?.length) {
+      // Convert QueryBuilder-style filter to text filters for demo
+      filter.rules.forEach(rule => {
+        if (rule.field && rule.value !== undefined && rule.value !== '') {
+          aiGrid._state.colFilters[rule.field] = String(rule.value);
+        }
+      });
+      aiGrid._state.page = 1;
+      aiGrid._applyAndRender();
+      Toast.success(`🤖 Đã áp dụng ${filter.rules.length} điều kiện lọc`);
+    }
+  },
+});
+
+// ════════════════════════════════════════════════════════════
+// EXCEL EXPORT
+// ════════════════════════════════════════════════════════════
+document.getElementById('btn-export-xlsx').addEventListener('click', async () => {
+  const status = document.getElementById('export-status');
+  status.textContent = '⏳ Đang tạo file Excel...';
+  try {
+    await ExcelExporter.export({
+      filename: 'nhan-vien.xlsx',
+      sheets: [{
+        name: 'Nhân viên',
+        freezeRows: 1,
+        columns: [
+          { header:'ID',         field:'id',       dataType:'number',   width:8  },
+          { header:'Họ tên',     field:'name',      dataType:'string',   width:24 },
+          { header:'Phòng ban',  field:'dept_name', dataType:'string',   width:18 },
+          { header:'Cấp độ',     field:'level',     dataType:'string',   width:12 },
+          { header:'Lương',      field:'salary',    dataType:'currency', width:18 },
+          { header:'Ngày vào',   field:'hireDate',  dataType:'date',     width:14 },
+          { header:'Trạng thái', field:'status',    dataType:'string',   width:14 },
+        ],
+        rows: employees.map(e => ({
+          ...e,
+          dept_name: deptList.find(d => d.id === e.dept)?.name || '',
+        })),
+      }],
+    });
+    status.textContent = '✓ Đã xuất file nhan-vien.xlsx thành công!';
+    Toast.success('📊 File Excel đã được tải về');
+  } catch (err) {
+    status.textContent = `✕ Lỗi: ${err.message}`;
+    Toast.error('Không thể xuất Excel: ' + err.message);
+  }
+});
+
+document.getElementById('btn-export-multi').addEventListener('click', async () => {
+  const status = document.getElementById('export-status');
+  status.textContent = '⏳ Đang tạo file Excel multi-sheet...';
+  try {
+    // Build summary sheet
+    const deptSummary = deptList.map(dept => {
+      const emps = employees.filter(e => e.dept === dept.id);
+      return {
+        dept: dept.name,
+        count: emps.length,
+        avgSalary: emps.length ? Math.round(emps.reduce((s, e) => s + e.salary, 0) / emps.length) : 0,
+        seniorCount: emps.filter(e => e.level === 'senior').length,
+      };
+    });
+
+    await ExcelExporter.export({
+      filename: 'bao-cao-nhan-su.xlsx',
+      sheets: [
+        {
+          name: 'Tất cả nhân viên',
+          freezeRows: 1,
+          columns: [
+            { header:'ID',        field:'id',        dataType:'number',   width:8  },
+            { header:'Họ tên',    field:'name',       dataType:'string',   width:24 },
+            { header:'Lương',     field:'salary',     dataType:'currency', width:18 },
+            { header:'Cấp độ',    field:'level',      dataType:'string',   width:12 },
+            { header:'Ngày vào',  field:'hireDate',   dataType:'date',     width:14 },
+          ],
+          rows: employees,
+        },
+        {
+          name: 'Thống kê phòng ban',
+          freezeRows: 1,
+          columns: [
+            { header:'Phòng ban',        field:'dept',        dataType:'string', width:20 },
+            { header:'Số nhân viên',     field:'count',       dataType:'number', width:16 },
+            { header:'Lương TB',         field:'avgSalary',   dataType:'currency', width:18 },
+            { header:'Số senior',        field:'seniorCount', dataType:'number', width:14 },
+          ],
+          rows: deptSummary,
+        },
+      ],
+    });
+    status.textContent = '✓ Đã xuất file bao-cao-nhan-su.xlsx (2 sheets) thành công!';
+    Toast.success('📚 File Excel 2 sheets đã được tải về');
+  } catch (err) {
+    status.textContent = `✕ Lỗi: ${err.message}`;
+    Toast.error('Lỗi: ' + err.message);
+  }
+});
+
+document.getElementById('btn-export-csv').addEventListener('click', () => {
+  // Use the AI grid's built-in CSV export
+  aiGrid.exportCSV('nhan-vien.csv');
+  Toast.info('📄 File CSV đã được tải về');
+  document.getElementById('export-status').textContent = '✓ Đã xuất CSV qua built-in exportCSV()';
+});
+
+// ════════════════════════════════════════════════════════════
+// CONTEXT MENU
+// ════════════════════════════════════════════════════════════
+const ctxMenu = new ContextMenu({
+  width: 210,
+  items: [
+    { icon: '✏', text: 'Chỉnh sửa',   shortcut: 'E',    action: (ctx) => { document.getElementById('ctx-out').textContent = `Action: Edit — ${ctx.label || 'item'}`; Toast.info('Chỉnh sửa: ' + (ctx.label || '')); } },
+    { icon: '📋', text: 'Sao chép',   shortcut: 'Ctrl+C', action: (ctx) => { document.getElementById('ctx-out').textContent = `Action: Copy — ${ctx.label || ''}`; Toast.success('Đã sao chép!'); } },
+    { icon: '📌', text: 'Ghim lên đầu', action: (ctx) => { document.getElementById('ctx-out').textContent = 'Action: Pin to top'; } },
+    'divider',
+    { icon: '🔗', text: 'Chia sẻ', children: [
+      { icon: '📧', text: 'Qua Email',   action: () => Toast.info('Chia sẻ qua Email') },
+      { icon: '💬', text: 'Qua Slack',   action: () => Toast.info('Chia sẻ qua Slack') },
+      { icon: '🔗', text: 'Copy link',   action: () => Toast.success('Đã copy link!') },
+    ]},
+    { icon: '📊', text: 'Xuất Excel',  action: () => Toast.info('Đang xuất Excel...') },
+    'divider',
+    { icon: '🗑', text: 'Xóa',  destructive: true,  shortcut: 'Del', action: async (ctx) => {
+      const ok = await ConfirmDialog.danger('Bạn có chắc muốn xóa mục này?');
+      document.getElementById('ctx-out').textContent = ok ? 'Action: Delete CONFIRMED' : 'Action: Delete cancelled';
+    }},
+  ],
+});
+
+document.getElementById('ctx-target').addEventListener('contextmenu', (e) => {
+  e.preventDefault();
+  ctxMenu.show(e.clientX, e.clientY, { label: 'Demo item' });
+});
+
+// ════════════════════════════════════════════════════════════
+// DARK MODE TOGGLE
+// ════════════════════════════════════════════════════════════
+const themeBtn = document.getElementById('themeToggle');
+themeBtn.addEventListener('click', () => {
+  const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+  document.documentElement.setAttribute('data-theme', isDark ? 'light' : 'dark');
+  themeBtn.textContent = isDark ? '🌙 Dark' : '☀ Light';
+});
+
+// ════════════════════════════════════════════════════════════
+// APEXGRID API DEMO FUNCTIONS
+// ════════════════════════════════════════════════════════════
+// Use the AI grid for API demos
+const apiDemoGrid = aiGrid;
+const apiDemoStatus = document.getElementById('api-demo-status');
+
+window.apiDemoGetData = function() {
+  const data = apiDemoGrid.getData();
+  console.log('getData():', data);
+  apiDemoStatus.textContent = `getData(): Found ${data.length} rows. Check console!`;
+  Toast.info(`📊 getData(): ${data.length} rows`);
+};
+
+window.apiDemoGetSelectedRows = function() {
+  const selected = apiDemoGrid.getSelectedRows();
+  console.log('getSelectedRows():', selected);
+  apiDemoStatus.textContent = `getSelectedRows(): ${selected.length} rows selected. Check console!`;
+  Toast.info(`✓ ${selected.length} rows selected`);
+};
+
+window.apiDemoGetRow = function() {
+  const data = apiDemoGrid.getData();
+  if (data.length > 0) {
+    const firstRow = data[0];
+    const row = apiDemoGrid.getRow(firstRow.id);
+    console.log('getRow(' + firstRow.id + '):', row);
+    apiDemoStatus.textContent = `getRow(${firstRow.id}): Found! Check console!`;
+    Toast.info(`🔍 getRow(${firstRow.id}): Found!`);
+  } else {
+    apiDemoStatus.textContent = 'No data available';
+    Toast.warning('No data available');
+  }
+};
+
+window.apiDemoSelectRow = function() {
+  const data = apiDemoGrid.getData();
+  if (data.length > 0) {
+    const firstRow = data[0];
+    apiDemoGrid.selectRow(firstRow.id);
+    apiDemoStatus.textContent = `selectRow(${firstRow.id}): Row selected!`;
+    Toast.success(`👆 selectRow(${firstRow.id}): Selected!`);
+  } else {
+    apiDemoStatus.textContent = 'No data available';
+    Toast.warning('No data available');
+  }
+};
+
+window.apiDemoSelectAll = function() {
+  apiDemoGrid.selectRow();  // No parameter = select all
+  const selected = apiDemoGrid.getSelectedRows();
+  apiDemoStatus.textContent = `selectAll(): ${selected.length} rows selected!`;
+  Toast.success(`✓ ${selected.length} rows selected!`);
+};
+
+window.apiDemoDeselectRow = function() {
+  const selected = apiDemoGrid.getSelectedRows();
+  if (selected.length > 0) {
+    apiDemoGrid.deselectRow(selected[0].id);
+    apiDemoStatus.textContent = `deselectRow(${selected[0].id}): Row deselected!`;
+    Toast.info(`👆 deselectRow(${selected[0].id}): Deselected!`);
+  } else {
+    apiDemoStatus.textContent = 'No selected rows';
+    Toast.warning('No selected rows');
+  }
+};
+
+window.apiDemoDeselectAll = function() {
+  apiDemoGrid.deselectRow();  // No parameter = deselect all
+  apiDemoStatus.textContent = 'deselectAll(): All rows deselected!';
+  Toast.info('✕ All rows deselected!');
+};
+
+window.apiDemoSetFilter = function() {
+  apiDemoGrid.setFilter('AGV');
+  apiDemoStatus.textContent = "setFilter('AGV'): Filter applied!";
+  Toast.success("🔎 setFilter('AGV'): Applied!");
+};
+
+window.apiDemoClearFilter = function() {
+  apiDemoGrid.clearFilter();
+  apiDemoStatus.textContent = 'clearFilter(): All filters cleared!';
+  Toast.success('🧹 clearFilter(): Cleared!');
+};
+
+window.apiDemoClearFilters = function() {
+  apiDemoGrid.clearFilters();
+  apiDemoStatus.textContent = 'clearFilters(): All filters cleared!';
+  Toast.success('🧹 clearFilters(): Cleared!');
+};
+
+window.apiDemoDeleteRow = function() {
+  const data = apiDemoGrid.getData();
+  if (data.length > 0) {
+    const lastRow = data[data.length - 1];
+    if (confirm('Delete row with ID: ' + lastRow.id + '?')) {
+      apiDemoGrid.deleteRow(lastRow.id);
+      apiDemoStatus.textContent = `deleteRow(${lastRow.id}): Row deleted!`;
+      Toast.success(`🗑 deleteRow(${lastRow.id}): Deleted!`);
+    } else {
+      apiDemoStatus.textContent = 'Delete cancelled';
+    }
+  } else {
+    apiDemoStatus.textContent = 'No data available';
+    Toast.warning('No data available');
+  }
+};
+
+window.apiDemoAddRow = function() {
+  const newRow = {
+    id: Math.floor(Math.random() * 10000),
+    name: 'NEW-' + Math.floor(Math.random() * 1000),
+    dept: 1,
+    level: 'junior',
+    status: 'active',
+    salary: 25000000,
+    hireDate: new Date().toISOString().slice(0, 10)
+  };
+  apiDemoGrid.addRow(newRow);
+  apiDemoStatus.textContent = 'addRow(): New row added!';
+  Toast.success('+ addRow(): Added!');
+};
+
+window.apiDemoUpdateRow = function() {
+  const data = apiDemoGrid.getData();
+  if (data.length > 0) {
+    const firstRow = data[0];
+    apiDemoGrid.updateRow(firstRow.id, { 
+      salary: firstRow.salary + 1000000,
+      status: 'active'
+    });
+    apiDemoStatus.textContent = `updateRow(${firstRow.id}): Row updated!`;
+    Toast.success(`✏ updateRow(${firstRow.id}): Updated!`);
+  } else {
+    apiDemoStatus.textContent = 'No data available';
+    Toast.warning('No data available');
+  }
+};
+
+window.apiDemoGoToPage = function(page) {
+  apiDemoGrid.goToPage(page);
+  apiDemoStatus.textContent = `goToPage(${page}): Navigated!`;
+  Toast.info(`📄 goToPage(${page}): Navigated!`);
+};
+
+window.apiDemoReload = function() {
+  apiDemoGrid.reload();
+  apiDemoStatus.textContent = 'reload(): Reloading data...';
+  Toast.info('↻ reload(): Reloading...');
+};
+
+window.apiDemoSetData = function() {
+  const currentData = apiDemoGrid.getData();
+  if (currentData.length > 0) {
+    const newData = currentData.slice(0, 5);
+    apiDemoGrid.setData(newData);
+    apiDemoStatus.textContent = `setData(): Set ${newData.length} rows!`;
+    Toast.success(`📋 setData(): Set ${newData.length} rows!`);
+  } else {
+    apiDemoStatus.textContent = 'No data available to set';
+    Toast.warning('No data available');
+  }
+};
+
+// ════════════════════════════════════════════════════════════
+// STRESS TEST — 100,000 bản ghi (DataGrid + ComboBox + AutoComplete)
+// ════════════════════════════════════════════════════════════
+// Không tự chạy khi tải trang — chỉ sinh dữ liệu + khởi tạo 3 widget khi
+// người dùng bấm nút, tránh làm chậm các demo khác trên cùng trang.
+(function () {
+  const runBtn   = document.getElementById('stress-run-btn');
+  const resetBtn = document.getElementById('stress-reset-btn');
+  const statusEl = document.getElementById('stress-status');
+  let started = false;
+
+  const firstNames = ['Văn An','Thị Bình','Hoàng Cường','Thị Dung','Thanh Long','Thị Mai','Hữu Nam','Thị Oanh','Đức Phúc','Thị Quyên'];
+  const lastNames   = ['Nguyễn','Trần','Lê','Phạm','Hoàng','Huỳnh','Vũ','Đặng','Bùi','Đỗ'];
+
+  runBtn.addEventListener('click', () => {
+    if (started) return;
+    started = true;
+    runBtn.disabled = true;
+    statusEl.textContent = 'Đang sinh dữ liệu...';
+    demoLog('Bắt đầu stress test 100.000 bản ghi...', 'info');
+
+    // setTimeout 0 để UI kịp render trạng thái "Đang sinh dữ liệu..." trước khi block thread
+    setTimeout(() => {
+      const N = 100000;
+      const t0 = performance.now();
+      const stressData = new Array(N);
+      for (let i = 0; i < N; i++) {
+        const ln = lastNames[i % lastNames.length];
+        const fn = firstNames[(i * 7) % firstNames.length];
+        stressData[i] = {
+          id: i + 1,
+          name: `${ln} ${fn} ${i + 1}`,
+          dept: deptList[i % deptList.length].id,
+          salary: 5000000 + (i % 50) * 200000,
+        };
+      }
+      const genMs = (performance.now() - t0).toFixed(0);
+      demoLog(`✓ Sinh ${N.toLocaleString('vi-VN')} bản ghi trong ${genMs}ms`, 'success');
+
+      // ── DataGrid (virtual scroll có sẵn) ──
+      const t1 = performance.now();
+      new ApexGridV2.ApexGrid('#stress-grid', {
+        dataSource: stressData,
+        keyField: 'id',
+        height: '420px',
+        pageSize: 50,
+        allowSorting: true,
+        allowFiltering: true,
+        allowSearch: true,
+        columns: [
+          { field: 'id',     caption: 'ID',    width: 80 },
+          { field: 'name',   caption: 'Tên',   width: 260 },
+          { field: 'dept',   caption: 'Phòng ban', width: 150, lookup: { dataSource: deptList, valueExpr: 'id', displayExpr: 'name' } },
+          { field: 'salary', caption: 'Lương', dataType: 'currency', width: 160, align: 'right' },
+        ],
+      });
+      demoLog(`DataGrid (100k dòng) khởi tạo trong ${(performance.now() - t1).toFixed(0)}ms`, 'info');
+
+      // ── ComboBox (đã có virtual scroll cho droplist) ──
+      const t2 = performance.now();
+      new ApexGridV2.ComboBox('#stress-combobox', {
+        dataSource: stressData,
+        valueExpr: 'id',
+        displayExpr: 'name',
+        searchEnabled: true,
+        placeholder: 'Tìm trong 100.000 dòng...',
+      });
+      demoLog(`ComboBox (100k dòng) khởi tạo trong ${(performance.now() - t2).toFixed(0)}ms`, 'info');
+
+      // ── AutoComplete (giới hạn maxSuggestions để an toàn hiệu năng) ──
+      const t3 = performance.now();
+      new ApexGridV2.AutoComplete('#stress-autocomplete', {
+        dataSource: stressData,
+        valueExpr: 'id',
+        displayExpr: 'name',
+        maxSuggestions: 50,
+        placeholder: 'Gõ để tìm trong 100.000 dòng... (vd: nguyễn)',
+        onValueChanged: (e) => {
+          if (e.value) demoLog(`AutoComplete 100k: đã chọn id=${e.value}`, 'info');
+        },
+      });
+      demoLog(`AutoComplete (100k dòng, maxSuggestions:50) khởi tạo trong ${(performance.now() - t3).toFixed(0)}ms`, 'info');
+
+      statusEl.textContent = `✓ Hoàn tất — tổng ${(performance.now() - t0).toFixed(0)}ms. Xem chi tiết ở Log Panel (góc dưới phải). Thử gõ vào 3 ô trên để cảm nhận độ trễ tìm kiếm.`;
+      runBtn.style.display = 'none';
+      resetBtn.style.display = '';
+    }, 30);
+  });
+
+  resetBtn.addEventListener('click', () => location.reload());
+})();
+</script>
+</body>
+</html>

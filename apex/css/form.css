@@ -1,0 +1,476 @@
+/**
+ * ApexGrid v2.0 — form.css
+ * ApexForm styles: layout, groups, validation summary, switch, checkbox.
+ * Include after theme.css
+ */
+
+/* ═══════════════════════════════════════════════
+   FORM GRID LAYOUT
+═══════════════════════════════════════════════ */
+.apx-form {
+  display: grid;
+  gap: 18px 22px;
+}
+.apx-form-cols-1  { grid-template-columns: 1fr; }
+.apx-form-cols-2  { grid-template-columns: repeat(2, 1fr); }
+.apx-form-cols-3  { grid-template-columns: repeat(3, 1fr); }
+.apx-form-cols-4  { grid-template-columns: repeat(4, 1fr); }
+
+/* ── Label modes ── */
+.apx-form-item { display: flex; flex-direction: column; gap: 5px; }
+.apx-label-left  .apx-form-item { flex-direction: row; align-items: flex-start; }
+.apx-label-left  .apx-form-label { flex-shrink: 0; padding-top: 9px; }
+.apx-label-left  .apx-form-editor-wrap { flex: 1; }
+
+.apx-form-label {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--apx-text-secondary);
+  cursor: pointer;
+  user-select: none;
+  transition: color var(--apx-transition);
+}
+.apx-form .apx-form-item:focus-within .apx-form-label { color: var(--apx-primary); }
+.apx-form-item.apx-editor-invalid .apx-form-label { color: var(--apx-danger); }
+.apx-label-align-right { text-align: right; }
+
+.apx-required-mark { color: var(--apx-danger); margin-left: 1px; }
+
+.apx-form-editor-wrap { width: 100%; }
+.apx-form-editor-wrap .apx-input-group,
+.apx-form-editor-wrap .apx-cb-trigger { width: 100%; }
+.apx-form-editor-wrap .apx-editor { width: 100%; }
+
+.apx-form-hint {
+  font-size: 11.5px;
+  color: var(--apx-text-muted);
+  line-height: 1.4;
+  margin-top: -2px;
+}
+.apx-form-separator {
+  border: none;
+  border-top: 1.5px solid var(--apx-border);
+  margin: 4px 0;
+}
+.apx-form-btn-wrap { display: flex; align-items: center; }
+
+/* ── Group ── */
+.apx-form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.apx-form-group-caption {
+  font-size: 11.5px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: .07em;
+  color: var(--apx-text-muted);
+  padding-bottom: 8px;
+  border-bottom: 2px solid var(--apx-border);
+}
+.apx-form-group-body { display: grid; gap: 18px 22px; }
+
+/* ── Validation summary ── */
+.apx-form-summary {
+  background: var(--apx-danger-light);
+  border: 1.5px solid #fca5a5;
+  border-radius: var(--apx-radius);
+  padding: 12px 16px;
+  animation: apx-chip-in .18s ease;
+}
+.apx-summary-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--apx-danger);
+  margin-bottom: 7px;
+}
+.apx-form-summary ul { margin: 0; padding-left: 18px; }
+.apx-form-summary li { font-size: 12.5px; color: var(--apx-danger); margin-bottom: 3px; line-height: 1.5; }
+
+/* ── TextArea in form ── */
+.apx-textarea-group { height: auto; align-items: flex-start; padding: 2px 0; }
+.apx-textarea {
+  resize: vertical;
+  min-height: 70px;
+  padding: 8px 10px;
+  line-height: 1.6;
+}
+.apx-char-counter { font-size: 11px; color: var(--apx-text-muted); text-align: right; margin-top: 3px; }
+
+/* ── CheckBox in form ── */
+.apx-form-check-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  cursor: pointer;
+  user-select: none;
+  font-size: var(--apx-font-size);
+  color: var(--apx-text);
+  padding: 6px 0;
+}
+.apx-form-check-input { position: absolute; opacity: 0; width: 0; height: 0; pointer-events: none; }
+.apx-form-check-box {
+  display: flex; align-items: center; justify-content: center;
+  width: 18px; height: 18px;
+  border: 2px solid var(--apx-border);
+  border-radius: 5px;
+  background: var(--apx-bg-input);
+  flex-shrink: 0;
+  transition: all var(--apx-transition);
+}
+.apx-form-check-input:checked + .apx-form-check-box {
+  background: var(--apx-primary);
+  border-color: var(--apx-primary);
+}
+.apx-form-check-input:checked + .apx-form-check-box::after {
+  content: '';
+  display: block;
+  width: 4px; height: 8px;
+  border: 2px solid #fff;
+  border-top: none; border-left: none;
+  transform: rotate(45deg) translateY(-1px);
+}
+.apx-form-check-label:hover .apx-form-check-box { border-color: var(--apx-primary); }
+.apx-form-check-text { font-size: var(--apx-font-size); }
+
+/* ── Switch in form ── */
+.apx-switch-track {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 64px; height: 28px;
+  background: var(--apx-border-hover);
+  border-radius: 14px;
+  cursor: pointer;
+  transition: background var(--apx-transition);
+  outline: none;
+  flex-shrink: 0;
+}
+.apx-switch-track:focus-visible { box-shadow: var(--apx-shadow-focus); }
+.apx-switch-track.apx-on { background: var(--apx-primary); }
+.apx-switch-thumb {
+  position: absolute;
+  left: 3px;
+  width: 22px; height: 22px;
+  background: #fff;
+  border-radius: 50%;
+  box-shadow: 0 1px 4px rgba(0,0,0,.2);
+  transition: left var(--apx-bounce), box-shadow var(--apx-transition);
+}
+.apx-switch-track.apx-on .apx-switch-thumb { left: calc(100% - 25px); }
+.apx-switch-on-text,
+.apx-switch-off-text {
+  position: absolute;
+  font-size: 9px; font-weight: 800;
+  letter-spacing: .03em; text-transform: uppercase;
+  user-select: none;
+  transition: opacity var(--apx-transition);
+}
+.apx-switch-on-text  { left: 7px;  color: rgba(255,255,255,.9); opacity: 0; }
+.apx-switch-off-text { right: 6px; color: var(--apx-text-muted); opacity: 1; }
+.apx-switch-track.apx-on .apx-switch-on-text  { opacity: 1; }
+.apx-switch-track.apx-on .apx-switch-off-text { opacity: 0; }
+
+/* ── MultiSwitch (Segmented Control) ── */
+.apx-ms-track {
+  display: inline-flex;
+  align-items: center;
+  background: var(--apx-bg-input);
+  border: 1.5px solid var(--apx-border);
+  border-radius: 8px;
+  padding: 3px;
+  gap: 2px;
+  flex-shrink: 0;
+}
+.apx-ms-track.apx-disabled {
+  opacity: 0.5;
+  pointer-events: none;
+}
+.apx-ms-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--apx-text-secondary);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all var(--apx-transition);
+  white-space: nowrap;
+  user-select: none;
+}
+.apx-ms-btn:hover:not(:disabled) {
+  background: var(--apx-bg-hover);
+  color: var(--apx-text);
+}
+.apx-ms-btn.apx-active {
+  background: var(--apx-primary);
+  color: #fff;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.2);
+}
+.apx-ms-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+.apx-ms-icon {
+  font-size: 14px;
+  line-height: 1;
+}
+.apx-ms-label {
+  line-height: 1;
+}
+
+/* ═══════════════════════════════════════════════
+   QUERY BUILDER additional
+═══════════════════════════════════════════════ */
+.apx-qb-no-val { flex: 1; }
+
+/* ═══════════════════════════════════════════════
+   DATEBOX — icon buttons + modern popup
+═══════════════════════════════════════════════ */
+.apx-dp-input { cursor: pointer; }
+.apx-dp-input:disabled { cursor: not-allowed; }
+
+.apx-picker-btn {
+  font-size: 14px;
+}
+
+.apx-dp-include-time {
+  display: flex; align-items: center; gap: 6px;
+  margin-top: 6px; font-size: 12px; color: var(--apx-text-secondary);
+  cursor: pointer; user-select: none;
+}
+.apx-dp-include-time input[type="checkbox"] {
+  width: 14px; height: 14px; accent-color: var(--apx-primary); margin: 0; cursor: pointer;
+}
+
+.apx-datepicker-popup {
+  position: fixed;
+  /* 100000, không phải 3000: phải cao hơn .apx-edit-form-dialog (99999) —
+     cùng 1 lớp bug đã gặp với ApexPopup và ComboBox dropdown trước đó —
+     nếu không, DateBox mở lịch từ trong dialog sửa dòng sẽ bị đè khuất. */
+  z-index: 100000;
+  display: flex;
+  flex-direction: column;
+  background: var(--apx-bg-dropdown);
+  border: 1px solid var(--apx-border);
+  border-radius: var(--apx-radius-lg);
+  box-shadow: var(--apx-shadow-popup);
+  overflow: hidden;
+  animation: apx-dp-in .16s var(--apx-bounce);
+  user-select: none;
+  font-family: var(--apx-font);
+}
+@keyframes apx-dp-in { from { transform: translateY(-6px) scale(.97); opacity: 0; } to { transform: translateY(0) scale(1); opacity: 1; } }
+
+/* ── Calendar ── */
+.apx-dp-cal { padding: 12px 12px 6px; width: 264px; }
+.apx-dp-cal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.apx-dp-nav {
+  width: 26px; height: 26px; display: flex; align-items: center; justify-content: center;
+  border: none; background: transparent; border-radius: 6px; cursor: pointer;
+  font-size: 15px; color: var(--apx-text-secondary); transition: all var(--apx-transition);
+}
+.apx-dp-nav:hover { background: var(--apx-bg-hover); color: var(--apx-primary); }
+.apx-dp-monthlabel {
+  border: none; background: transparent; cursor: pointer;
+  font-size: 13.5px; font-weight: 700; color: var(--apx-text);
+  padding: 4px 10px; border-radius: 6px; transition: all var(--apx-transition);
+}
+.apx-dp-monthlabel:hover { background: var(--apx-bg-hover); color: var(--apx-primary); }
+.apx-dp-monthlabel-static { cursor: default; }
+.apx-dp-monthlabel-static:hover { background: transparent; color: var(--apx-text); }
+
+.apx-dp-weekdays { display: grid; grid-template-columns: repeat(7, 1fr); margin-bottom: 2px; }
+.apx-dp-weekdays span {
+  text-align: center; font-size: 10.5px; font-weight: 700; color: var(--apx-text-muted);
+  text-transform: uppercase; padding: 4px 0;
+}
+.apx-dp-days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
+.apx-dp-day {
+  height: 30px; border: none; background: transparent; border-radius: 7px;
+  font-size: 12.5px; color: var(--apx-text); cursor: pointer;
+  transition: all var(--apx-transition);
+}
+.apx-dp-day:hover { background: var(--apx-bg-hover); }
+.apx-dp-day-muted { color: var(--apx-text-muted); opacity: .55; }
+.apx-dp-day-today { box-shadow: inset 0 0 0 1.5px var(--apx-primary); font-weight: 700; }
+.apx-dp-day-sel { background: var(--apx-primary); color: #fff; font-weight: 700; }
+.apx-dp-day-sel:hover { background: var(--apx-primary-hover); }
+
+.apx-dp-months { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 4px 0 8px; }
+.apx-dp-month {
+  padding: 10px 4px; border: none; background: var(--apx-bg-alt); border-radius: 7px;
+  font-size: 12px; font-weight: 600; color: var(--apx-text); cursor: pointer;
+  transition: all var(--apx-transition);
+}
+.apx-dp-month:hover { background: var(--apx-bg-hover); }
+.apx-dp-month-sel { background: var(--apx-primary); color: #fff; }
+.apx-dp-month-sel:hover { background: var(--apx-primary-hover); }
+
+/* ── Separator between calendar and time (datetime) ── */
+.apx-dp-sep { height: 1px; background: var(--apx-border); margin: 8px 0 2px; }
+
+/* ── Time row (giờ:phút dạng 2 ô number, dùng cho type=datetime lồng dưới
+   lịch, và type=time độc lập) — khác với .apx-dp-time/.apx-dp-time-col
+   bên dưới (thiết kế cột cuộn, hiện chưa được JS dùng tới). ── */
+.apx-dp-time-row {
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  padding: 8px 0 2px; font-variant-numeric: tabular-nums;
+}
+.apx-dp-time-row.apx-dp-time-standalone { padding: 16px; }
+.apx-dp-time-row span { color: var(--apx-text-muted); font-weight: 700; }
+.apx-dp-h, .apx-dp-mi {
+  width: 44px; height: 32px; text-align: center;
+  border: 1.5px solid var(--apx-border); border-radius: 7px;
+  background: var(--apx-bg-input); color: var(--apx-text);
+  font-size: 13px; font-family: var(--apx-font);
+  outline: none; transition: border-color var(--apx-transition);
+  -moz-appearance: textfield;
+}
+.apx-dp-h:focus, .apx-dp-mi:focus { border-color: var(--apx-primary); box-shadow: var(--apx-shadow-focus); }
+.apx-dp-h::-webkit-inner-spin-button, .apx-dp-mi::-webkit-inner-spin-button { opacity: .4; }
+.apx-dp-time-standalone-wrap { width: auto; }
+
+/* ── Time spinner columns ── */
+.apx-dp-time { display: flex; align-items: stretch; justify-content: center; gap: 4px; padding: 10px 16px; }
+.apx-dp-time-col {
+  display: flex; flex-direction: column; gap: 2px;
+  width: 52px; max-height: 190px; overflow-y: auto;
+  scroll-behavior: smooth;
+}
+.apx-dp-time-col::-webkit-scrollbar { width: 5px; }
+.apx-dp-time-col::-webkit-scrollbar-thumb { background: var(--apx-border-hover); border-radius: 3px; }
+.apx-dp-time-cell {
+  flex-shrink: 0; height: 30px; border: none; background: transparent; border-radius: 6px;
+  font-size: 13px; font-variant-numeric: tabular-nums; color: var(--apx-text); cursor: pointer;
+  transition: all var(--apx-transition);
+}
+.apx-dp-time-cell:hover { background: var(--apx-bg-hover); }
+.apx-dp-time-sel { background: var(--apx-primary); color: #fff; font-weight: 700; }
+.apx-dp-time-sel:hover { background: var(--apx-primary-hover); }
+.apx-dp-time-colon { display: flex; align-items: center; font-weight: 800; color: var(--apx-text-muted); padding-top: 2px; }
+
+/* ── Footer ── */
+.apx-dp-footer {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 8px 12px; border-top: 1px solid var(--apx-border); background: var(--apx-bg-filter);
+}
+.apx-dp-quick {
+  border: none; background: transparent; color: var(--apx-primary); font-weight: 600;
+  font-size: 12px; cursor: pointer; padding: 5px 6px; border-radius: 6px; transition: all var(--apx-transition);
+}
+.apx-dp-quick:hover { background: var(--apx-primary-light); }
+.apx-dp-ok { padding: 6px 14px; font-size: 12px; }
+
+/* ═══════════════════════════════════════════════
+   RESPONSIVE
+═══════════════════════════════════════════════ */
+@media (max-width: 640px) {
+  .apx-form-cols-2,
+  .apx-form-cols-3,
+  .apx-form-cols-4 { grid-template-columns: 1fr; }
+  .apx-label-left .apx-form-item { flex-direction: column; }
+  .apx-form-group-body { grid-template-columns: 1fr !important; }
+  .apx-dp-cal { width: 240px; }
+}
+
+/* ═══════════════════════════════════════════════
+   SCROLLVIEW — thay dxScrollView (Tier 1, bổ sung)
+═══════════════════════════════════════════════ */
+.apx-scroll-view {
+  overflow: auto;
+  height: 100%;
+  -webkit-overflow-scrolling: touch;
+}
+.apx-scroll-view::-webkit-scrollbar { width: 8px; height: 8px; }
+.apx-scroll-view::-webkit-scrollbar-thumb { background: var(--apx-border-hover); border-radius: 4px; }
+.apx-scroll-view::-webkit-scrollbar-track { background: transparent; }
+
+/* ═══════════════════════════════════════════════
+   RADIOGROUP — thay dxRadioGroup (Tier 2)
+═══════════════════════════════════════════════ */
+.apx-radiogroup { display: flex; gap: 10px; }
+.apx-radiogroup-vertical   { flex-direction: column; }
+.apx-radiogroup-horizontal { flex-direction: row; flex-wrap: wrap; gap: 18px; }
+.apx-radio-label {
+  display: flex; align-items: center; gap: 8px; cursor: pointer;
+  font-size: var(--apx-font-size); color: var(--apx-text); user-select: none;
+}
+.apx-radio-input { position: absolute; opacity: 0; width: 0; height: 0; }
+.apx-radio-dot {
+  width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--apx-border-hover);
+  flex-shrink: 0; position: relative; transition: border-color var(--apx-transition);
+  background: var(--apx-bg-input);
+}
+.apx-radio-dot::after {
+  content: ''; position: absolute; inset: 3px; border-radius: 50%;
+  background: var(--apx-primary); transform: scale(0); transition: transform var(--apx-transition);
+}
+.apx-radio-input:checked + .apx-radio-dot { border-color: var(--apx-primary); }
+.apx-radio-input:checked + .apx-radio-dot::after { transform: scale(1); }
+.apx-radio-input:focus-visible + .apx-radio-dot { box-shadow: 0 0 0 3px var(--apx-primary-ring); }
+.apx-radio-input:disabled + .apx-radio-dot { opacity: .5; cursor: not-allowed; }
+.apx-radio-text { line-height: 1.3; }
+
+/* ═══════════════════════════════════════════════
+   RANGESLIDER — thay dxRangeSlider (Tier 2)
+═══════════════════════════════════════════════ */
+.apx-rs-wrap { padding: 14px 8px 8px; }
+.apx-rs-wrap.apx-disabled { opacity: .5; pointer-events: none; }
+.apx-rs-track {
+  position: relative; height: 4px; border-radius: 2px; background: var(--apx-border);
+}
+.apx-rs-range {
+  position: absolute; top: 0; height: 4px; border-radius: 2px; background: var(--apx-primary);
+}
+.apx-rs-handle {
+  position: absolute; top: 50%; width: 16px; height: 16px; border-radius: 50%;
+  background: var(--apx-bg); border: 2px solid var(--apx-primary);
+  transform: translate(-50%, -50%); cursor: grab; box-shadow: 0 1px 3px rgba(0,0,0,.15);
+  transition: box-shadow var(--apx-transition);
+}
+.apx-rs-handle:hover, .apx-rs-handle.apx-rs-active { box-shadow: 0 0 0 6px var(--apx-primary-ring); cursor: grabbing; }
+.apx-rs-handle:focus-visible { box-shadow: 0 0 0 6px var(--apx-primary-ring); outline: none; }
+.apx-rs-handle::after {
+  content: attr(data-tip); position: absolute; bottom: 22px; left: 50%; transform: translateX(-50%);
+  background: var(--apx-text); color: #fff; font-size: 11px; padding: 2px 6px; border-radius: 4px;
+  white-space: nowrap; opacity: 0; pointer-events: none; transition: opacity var(--apx-transition);
+}
+.apx-rs-handle:hover::after, .apx-rs-handle.apx-rs-active::after { opacity: 1; }
+
+/* ═══════════════════════════════════════════════
+   DROPDOWNBOX — thay dxDropDownBox (Tier 2)
+═══════════════════════════════════════════════ */
+.apx-ddb-group { position: relative; }
+.apx-ddb-popup {
+  background: var(--apx-bg-dropdown); border: 1px solid var(--apx-border); border-radius: 8px;
+  box-shadow: 0 10px 30px rgba(0,0,0,.12); z-index: 9000; padding: 10px; max-height: 400px; overflow: auto;
+}
+
+/* ═══════════════════════════════════════════════
+   LOOKUP — thay dxLookup (Tier 2)
+═══════════════════════════════════════════════ */
+.apx-lookup-group { position: relative; }
+.apx-lookup-search { width: 100%; margin-bottom: 8px; }
+.apx-lookup-list { display: flex; flex-direction: column; gap: 2px; }
+.apx-lookup-item {
+  display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 8px;
+  cursor: pointer; font-size: var(--apx-font-size); color: var(--apx-text);
+  transition: background var(--apx-transition);
+}
+.apx-lookup-item:hover { background: var(--apx-bg-hover); }
+.apx-lookup-item.apx-lookup-selected { background: var(--apx-primary-light); color: var(--apx-primary); font-weight: 600; }
+.apx-lookup-cb {
+  flex-shrink: 0; width: 18px; height: 18px; display: inline-flex; align-items: center; justify-content: center;
+  border-radius: 5px; border: 1.5px solid var(--apx-border-hover); background: var(--apx-bg-input);
+  font-size: 12px; line-height: 1; color: transparent; transition: background .12s, border-color .12s;
+}
+.apx-lookup-selected .apx-lookup-cb { background: var(--apx-primary); border-color: var(--apx-primary); color: #fff; }
+.apx-lookup-empty { padding: 28px 12px; text-align: center; color: var(--apx-text-muted); font-size: 13px; }
