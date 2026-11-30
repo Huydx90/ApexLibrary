@@ -1409,9 +1409,20 @@ node build.js --watch
 ### Chạy test
 
 ```bash
-npm install   # cài vitest (chỉ cần 1 lần)
-npm test      # chạy tests/*.test.js
+npm install                       # cài vitest + Playwright (1 lần)
+npm test                          # unit test: tests/*.test.js (vitest + jsdom)
+
+npx playwright install chromium   # tải trình duyệt cho test UI (1 lần)
+npm run test:ui                   # test UI: e2e/*.e2e.js trên mọi kích thước màn hình
+npx playwright test --project=mobile-390   # chỉ 1 kích thước
+npm run test:ui:report            # mở báo cáo HTML (kèm ảnh chụp từng màn hình)
 ```
+
+Kích thước màn hình được test khai báo trong `SCREENS` của `playwright.config.js`: `desktop-1920`, `laptop-1366`, `tablet-768`, `mobile-390`, `mobile-360`. Test UI chạy trên trang `e2e/fixtures/grid.html` (bố cục, phân trang, tìm kiếm, sort, sửa dòng, popup lọc, dialog, virtual scroll) và smoke test hai trang demo.
+
+GitHub Actions (`.github/workflows/ui-tests.yml`) chạy khi push lên `main`, khi có pull request, hoặc bấm tay (Run workflow):
+- **Unit tests + bundle** — `npm test`, và kiểm tra `apexgrid-v2.bundle.js` đã được build lại khớp mã nguồn.
+- **UI · <màn hình>** — mỗi kích thước một job song song; báo cáo và ảnh chụp lưu ở mục Artifacts của lần chạy (`ui-report-<màn hình>`).
 
 ### Cấu trúc thư mục
 
@@ -1430,7 +1441,10 @@ ApexLibrary/                  (root repo)
 ├── css/                      theme.css, form.css
 ├── README.md
 ├── docs/                     hướng dẫn sử dụng, hướng dẫn chuyển từ DevExpress, examples/
-└── tests/                    vitest (+ jsdom)
+├── tests/                    unit test — vitest (+ jsdom)
+├── e2e/                      test UI đa màn hình — Playwright (fixtures/, server.cjs)
+├── playwright.config.js      danh sách kích thước màn hình (SCREENS)
+└── .github/workflows/        GitHub Actions: unit + UI tests
 ```
 
 > `build-apexgrid.cmd` copy sang `..\1. WebACS\wwwroot\lib\apex` tính từ thư mục chứa script — đặt repo này cạnh thư mục `1. WebACS`.

@@ -1,0 +1,67 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  unit:
+    name: Unit tests + bundle
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Unit tests (vitest)
+        run: npm test
+      - name: Bundle khớp với mã nguồn
+        run: |
+          node build.js
+          git diff --exit-code -- apexgrid-v2.bundle.js || {
+            echo "::error file=apexgrid-v2.bundle.js::Bundle chưa được build lại sau khi sửa mã nguồn — chạy 'node build.js' rồi commit."
+            exit 1
+          }
+
+  ui:
+    name: UI · ${{ matrix.screen }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        # Khớp với SCREENS trong playwright.config.js
+        screen: [desktop-1920, laptop-1366, tablet-768, mobile-390, mobile-360]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Cài trình duyệt Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Test giao diện (${{ matrix.screen }})
+        run: npx playwright test --project=${{ matrix.screen }}
+      - name: Lưu báo cáo + ảnh chụp
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-report-${{ matrix.screen }}
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 14
+          if-no-files-found: ignore

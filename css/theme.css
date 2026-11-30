@@ -1223,10 +1223,19 @@
   color: var(--apx-text);
 }
 
+/* Dialog form sửa được gắn vào <body> (ngoài .apx-grid-host) nên phải tự
+   đặt border-box — nếu không, padding cộng thêm vào min-width 95vw làm
+   dialog rộng hơn màn hình điện thoại. */
+.apx-edit-form-dialog,
+.apx-edit-form-dialog *,
+.apx-edit-form-dialog *::before,
+.apx-edit-form-dialog *::after { box-sizing: border-box; }
+
 /* Responsive: single column on small screens */
 @media (max-width: 600px) {
   .apx-edit-dialog {
-    min-width: 95vw;
+    min-width: 0;
+    width: 95vw;
     max-width: 95vw;
   }
   

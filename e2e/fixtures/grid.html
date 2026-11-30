@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ApexGrid — UI test fixture</title>
+<link rel="stylesheet" href="/css/theme.css">
+<link rel="stylesheet" href="/css/form.css">
+<style>
+  body { margin: 0; padding: 16px; font-family: system-ui, sans-serif; background: #fff; }
+  h2 { font-size: 15px; margin: 18px 0 8px; }
+</style>
+</head>
+<body>
+<h2>Grid chính</h2>
+<div id="grid"></div>
+<h2>Virtual scroll</h2>
+<div id="vgrid"></div>
+<script src="/apexgrid-v2.bundle.js"></script>
+<script>
+  const { ApexGrid } = ApexGridV2;
+  const depts = [{ id: 1, name: 'Kỹ thuật' }, { id: 2, name: 'Kinh doanh' }, { id: 3, name: 'Nhân sự' }];
+  const names = ['Nguyễn Văn An', 'Trần Thị Bình', 'Lê Văn Cường', 'Phạm Thị Dung', 'Hoàng Văn Em',
+                 'Vũ Thị Phương', 'Đặng Văn Giang', 'Bùi Thị Hoa', 'Đỗ Văn Inh', 'Hồ Thị Kim'];
+  window.rows = Array.from({ length: 45 }, (_, i) => ({
+    id: i + 1,
+    name: names[i % names.length] + ' ' + (i + 1),
+    dept: (i % 3) + 1,
+    salary: 15000000 + (i * 1370000) % 40000000,
+    active: i % 4 !== 0,
+    joinDate: `202${i % 5}-${String((i % 12) + 1).padStart(2, '0')}-15`,
+    email: `user${i + 1}@example.com`,
+  }));
+  window.events = [];
+  window.grid = new ApexGrid('#grid', {
+    dataSource: window.rows,
+    keyField: 'id',
+    pageSize: 10,
+    showRowNumbers: true,
+    allowSelection: true,
+    columns: [
+      { field: 'name', caption: 'Họ tên', width: 200 },
+      { field: 'dept', caption: 'Phòng ban', lookup: { dataSource: depts, valueExpr: 'id', displayExpr: 'name' } },
+      { field: 'salary', caption: 'Lương', dataType: 'currency', width: 150 },
+      { field: 'active', caption: 'Hoạt động', dataType: 'boolean' },
+      { field: 'joinDate', caption: 'Ngày vào', dataType: 'date' },
+      { field: 'email', caption: 'Email', width: 220 },
+    ],
+    onRowClick: row => window.events.push(['rowClick', row.id]),
+    onRowSaved: (row, action) => window.events.push(['saved', action, row.name]),
+  });
+  window.vgrid = new ApexGrid('#vgrid', {
+    dataSource: Array.from({ length: 5000 }, (_, i) => ({ id: i + 1, name: 'Row ' + (i + 1), qty: i % 50 })),
+    keyField: 'id', height: '320px', virtualScrolling: true,
+    allowEditing: false, allowDeleting: false, allowAdding: false,
+    columns: [{ field: 'id', dataType: 'number' }, { field: 'name' }, { field: 'qty', dataType: 'number' }],
+  });
+</script>
+</body>
+</html>
