@@ -1414,26 +1414,23 @@ npm test      # chạy tests/*.test.js
 ### Cấu trúc thư mục
 
 ```
-apex-library/
-├── apexgrid-v2.bundle.js
-├── build.js
-├── demo.html
-├── README.md
-├── core/
-│   ├── DataSource.js
-│   ├── StateManager.js
-│   ├── TypeSystem.js
-│   └── ValidationEngine.js
-├── ui/
-│   ├── ApexGrid.js
-│   ├── ApexForm.js
-│   └── ...
-├── editors/
-│   └── Editors.js
-└── css/
-    ├── theme.css
-    └── form.css
+ApexLibrary/                  (root repo)
+├── apexgrid-v2.bundle.js     bundle build sẵn (node build.js)
+├── build.js                  script đóng gói
+├── build-apexgrid.cmd        build + copy sang ..\1. WebACS\wwwroot\lib\apex
+├── index.js                  danh sách export public (nguồn cho bundle)
+├── package.json              npm test (vitest)
+├── demo.html, apexgrid-demo.html
+├── core/                     DataSource, CustomStore, TypeSystem, StateManager, ValidationEngine
+├── ui/                       ApexGrid (+ .rendering/.events/.editing/.selection/.importExport/.modes),
+│                             TreeList, ApexForm, QueryBuilder, AIParser, ExcelExporter, ...
+├── editors/                  TextBox, NumberBox, ComboBox, DateBox, ...
+├── css/                      theme.css, form.css
+├── docs/                     README, hướng dẫn sử dụng, hướng dẫn chuyển từ DevExpress, examples/
+└── tests/                    vitest (+ jsdom)
 ```
+
+> `build-apexgrid.cmd` copy sang `..\1. WebACS\wwwroot\lib\apex` tính từ thư mục chứa script — đặt repo này cạnh thư mục `1. WebACS`.
 
 ---
 
