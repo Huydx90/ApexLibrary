@@ -1992,9 +1992,10 @@ allowExport: true,
 pageSize: 10,
 height: '380px',
 // Grid event logging
-onRowSaved: e => { gridLog('onRowSaved', e.data?.name || '—'); Toast?.show({ message: `Đã lưu: ${e.data?.name ?? '—'}`, type: 'success', duration: 2000 }); },
-onRowAdded: e => { gridLog('onRowAdded', e.data?.name || '—'); Toast?.show({ message: `Đã thêm: ${e.data?.name ?? '—'}`, type: 'success', duration: 2000 }); },
-onRowDeleted: e => { gridLog('onRowDeleted', e.key || '—'); Toast?.show({ message: `Đã xóa ID: ${e.key}`, type: 'success', duration: 2000 }); },
+// onRowSaved(data, action): với sendOnlyChangedFields, data khi 'update' chỉ gồm khoá + cột đã đổi
+onRowSaved: (data, action) => { gridLog('onRowSaved', `${action} ${JSON.stringify(data)}`); Toast?.show({ message: `Đã lưu (${action}): ${JSON.stringify(data)}`, type: 'success', duration: 2500 }); },
+// Thêm mới được báo qua onRowSaved(row, 'create'); onRowDeleted nhận dòng đã xoá
+onRowDeleted: row => { gridLog('onRowDeleted', `id=${row?.id ?? '—'}`); Toast?.show({ message: `Đã xóa ID: ${row?.id ?? '—'}`, type: 'success', duration: 2000 }); },
 onSortChanged: e => { gridLog('onSortChanged', JSON.stringify(e)); },
 onFilterChanged: e => { gridLog('onFilterChanged', JSON.stringify(e)); },
 onSelectionChanged: e => { gridLog('onSelectionChanged', e.selectedKeys?.size || 0); },
@@ -2137,7 +2138,7 @@ keyField: 'id',
 columns: columns,
 ...opts,
 height: '380px',
-onRowSaved: e => Toast?.show({ message: `Đã lưu: ${e.data?.name ?? '—'}`, type: 'success', duration: 2000 }),
+onRowSaved: (data, action) => { gridLog('onRowSaved', `${action} ${JSON.stringify(data)}`); Toast?.show({ message: `Đã lưu (${action}): ${JSON.stringify(data)}`, type: 'success', duration: 2500 }); },
 });
 }
 

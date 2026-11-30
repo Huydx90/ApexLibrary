@@ -23,6 +23,10 @@ export class ContextMenu {
     this._activeIdx = -1;
 
     this._outsideHandler = (e) => {
+      // Menu con được gắn vào <body> (ngoài menu chính) — bấm vào nó không
+      // phải "bấm ra ngoài". Trước đây mousedown trên menu con đóng cả menu
+      // trước khi click tới nơi → không bao giờ chọn được mục trong menu con.
+      if (this._subMenu?.contains(e.target)) return;
       if (this._el && !this._el.contains(e.target)) this.hide();
     };
 
@@ -96,7 +100,8 @@ export class ContextMenu {
     if (_activeMenu === this) _activeMenu = null;
   }
 
-  _buildMenu(items, x, y) {
+  /** @param {number} level 0 = menu chính, 1 = menu con */
+  _buildMenu(items, x, y, level = 0) {
     const menu = document.createElement('div');
     menu.className = 'apx-ctx-menu';
     menu.style.cssText = `
@@ -141,11 +146,15 @@ export class ContextMenu {
       if (!item.disabled) {
         el.addEventListener('mouseenter', () => {
           el.style.background = '#f4f6f9';
+          // Chỉ mục của MENU CHÍNH mới mở/đóng menu con. Trước đây mục trong
+          // menu con cũng chạy nhánh "không có children → đóng menu con",
+          // nên chuột vừa đi vào menu con là nó tự đóng → không chọn được.
+          if (level > 0) return;
           // Show submenu
           if (item.children?.length) {
             this._subMenu?.remove();
             const rect   = el.getBoundingClientRect();
-            this._subMenu = this._buildMenu(item.children, rect.right + 2, rect.top - 5);
+            this._subMenu = this._buildMenu(item.children, rect.right + 2, rect.top - 5, 1);
             document.body.appendChild(this._subMenu);
             setTimeout(() => { this._subMenu.style.opacity = '1'; this._subMenu.style.transform = 'scale(1) translateY(0)'; }, 10);
           } else {

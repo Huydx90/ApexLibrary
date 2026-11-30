@@ -108,6 +108,13 @@ export class Lookup {
   }
 
   _openPicker() {
+    // Đang mở rồi → không tạo thêm popup (trước đây mỗi lần gọi đều tạo 1
+    // ApexPopup mới, nên sự kiện mở chạy 2 lần sẽ chồng 2 dialog lên nhau)
+    if (this._activePopup) {
+      if (this._activePopup._visible) return;
+      this._activePopup.dispose();
+      this._activePopup = null;
+    }
     this._pendingValue = this.opts.multiSelect ? [...(this._value || [])] : this._value;
     this._filtered = [...this._items];
 
@@ -148,7 +155,12 @@ export class Lookup {
           popup.dispose();
         }},
       ],
-      onHidden: () => { if (this._activePopup === popup) this._activePopup = null; },
+      // Đóng bằng cách nào (Xong, ×, Esc, bấm ra ngoài) cũng gỡ popup khỏi
+      // DOM — trước đây chỉ ẩn, mỗi lần mở để lại 1 overlay trong <body>.
+      onHidden: () => {
+        if (this._activePopup === popup) this._activePopup = null;
+        popup.dispose();
+      },
     });
     this._activePopup = popup;
     popup.show();
@@ -215,7 +227,15 @@ export class Lookup {
   setDisabled(v) { this.opts.disabled = v; if (this._$input) this._$input.disabled = v; }
   reset() { this.setValue(this.opts.multiSelect ? [] : (this.opts.value ?? null), true); }
   focus() { this._$input?.focus(); }
-  destroy() { this.el.innerHTML = ''; }
+  destroy() {
+    // Đóng & gỡ popup đang mở (nếu có) — tránh overlay mồ côi trong <body>
+    if (this._activePopup) {
+      const p = this._activePopup;
+      this._activePopup = null;
+      p.dispose();
+    }
+    this.el.innerHTML = '';
+  }
 }
 
 export default Lookup;

@@ -46,6 +46,9 @@ export class ApexGridEventsMixin {
         if (col) this._filterMgr.open(filterBtn, col);
         return;
       }
+      // Thả chuột sau khi kéo đổi độ rộng cột sinh ra 1 click trên tiêu đề —
+      // không được coi là bấm để sort (trước đây kéo cột = sort luôn cột đó)
+      if (this._suppressHeaderClick) return;
       const th = e.target.closest('.apx-sortable');
       if (th && !e.target.closest('.apx-filter-icon-btn')) this._onSort(th.dataset.field, e.shiftKey || e.ctrlKey || e.metaKey);
     });
@@ -354,6 +357,13 @@ export class ApexGridEventsMixin {
       const onMouseUp = () => {
         document.removeEventListener('mousemove', onMouseMove);
         document.removeEventListener('mouseup', onMouseUp);
+        // Chặn click sinh ra ngay sau lần thả chuột này (xem handler click thead)
+        this._suppressHeaderClick = true;
+        setTimeout(() => { this._suppressHeaderClick = false; }, 0);
+        // Ghi độ rộng mới vào định nghĩa cột → lần render header sau vẫn giữ
+        const field = th.dataset.field;
+        const col = field && this._cols.find(c => c.field === field);
+        if (col) col.width = th.offsetWidth;
         const widths = {};
         this.container.querySelectorAll('.apx-th[data-field]').forEach(t => {
           widths[t.dataset.field] = t.offsetWidth;

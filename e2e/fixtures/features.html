@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ApexLibrary — feature test fixture</title>
+<link rel="stylesheet" href="/css/theme.css">
+<link rel="stylesheet" href="/css/form.css">
+<link rel="stylesheet" href="/vendor/leaflet.css">
+<style>body { margin: 0; padding: 16px; font-family: system-ui, sans-serif; background: #fff; }</style>
+</head>
+<body>
+<div id="stage"></div>
+<script src="/vendor/chart.umd.js"></script>
+<script src="/vendor/leaflet.js"></script>
+<script src="/apexgrid-v2.bundle.js"></script>
+<script>
+  // Mỗi test gọi mount() để có 1 phần tử chứa mới, sạch
+  let _n = 0;
+  window.mount = (tag = 'div', style = '') => {
+    const el = document.createElement(tag);
+    el.id = 'host' + (++_n);
+    if (style) el.style.cssText = style;
+    document.getElementById('stage').appendChild(el);
+    return '#' + el.id;
+  };
+  window.log = [];
+</script>
+</body>
+</html>

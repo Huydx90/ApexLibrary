@@ -83,6 +83,14 @@ export class MasterDetail {
         }
       }
     });
+
+    // Gắn MasterDetail SAU khi grid đã render (vd tạo grid rồi mới bật
+    // detail) → vẽ lại để hiện cột nút mở rộng; trước đây cột chỉ xuất hiện
+    // ở lần render kế tiếp.
+    if (grid._colsReady) {
+      grid._renderHeaders();
+      grid._renderBody();
+    }
   }
 
   _getKey(row) {

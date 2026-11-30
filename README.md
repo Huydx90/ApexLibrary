@@ -149,6 +149,7 @@ const grid = new ApexGrid('#gridContainer', {
 | `density` | string | `'normal'` | Mật độ: compact, normal, comfortable |
 | `stateStoreKey` | string | `null` | Key lưu state vào localStorage |
 | `editMode` | string | `'row'` | Chế độ sửa: `row`, `cell`, `batch` — xem [Chế độ nâng cao](#chế-độ-nâng-cao) |
+| `sendOnlyChangedFields` | boolean | `false` | Khi cập nhật, chỉ gửi cột đã đổi (+ khoá) cho API — xem [Chỉ gửi cột đã đổi](#chỉ-gửi-cột-đã-đổi--sendonlychangedfields) |
 | `remoteOperations` | boolean | `false` | Server xử lý paging/sort/filter — xem [Remote DataSource](#remote-datasource) |
 | `virtualScrolling` | boolean | `false` | Chỉ render dòng trong vùng nhìn thấy (local data, cần `height`) |
 | `virtualBuffer` | number | `10` | Số dòng đệm trên/dưới khi `virtualScrolling` |
@@ -249,6 +250,32 @@ grid.cancelChanges();  // khôi phục dữ liệu gốc
 ```
 
 Thứ tự gửi khi `saveChanges()`: `dataSource.store.update` (từng dòng) → `editAjax.updateUrl` (PUT từng dòng) → `onRowsSaved(rows, 'update')` → `onRowSaved(row, 'update')` từng dòng. Lỗi → giữ nguyên thay đổi để lưu lại. Thêm mới / xoá dòng vẫn thực hiện ngay như chế độ `row`.
+
+#### Chỉ gửi cột đã đổi — `sendOnlyChangedFields`
+
+Giống DevExpress (`onRowUpdating.newData`, `CustomStore.update(key, values)`): khi bật, lúc cập nhật dòng grid chỉ gửi **các cột có giá trị thay đổi** kèm khoá, thay vì cả dòng. Grid vẫn giữ và hiển thị dòng đầy đủ.
+
+```javascript
+new ApexGrid('#grid', {
+  keyField: 'id',
+  sendOnlyChangedFields: true,      // false (mặc định) = gửi cả dòng
+  onRowSaved: (data, action) => {   // action === 'update' → data = { id: 5, salary: 32000000 }
+    return fetch(`/api/employees/${data.id}`, { method: 'PATCH', body: JSON.stringify(data) });
+  },
+});
+```
+
+| Cách lưu | Nhận gì khi bật option |
+|---|---|
+| `onRowSaved(data, 'update')` (không có store / editAjax) | `{ [keyField], ...cột đã đổi }` |
+| `dataSource: { store }` → `store.update(key, values)` | `values` = `{ [keyField], ...cột đã đổi }`; response (nếu là object) được gộp vào dòng |
+| `editAjax.updateUrl` | Body PUT = `{ [keyField], ...cột đã đổi }`; `updateUrl` dạng hàm nhận `(payload, dòngĐầyĐủ)` |
+| `editMode: 'batch'` | `onRowsSaved(values[], 'update')`, `store.update`, PUT — mỗi phần tử chỉ chứa cột đã đổi; `getChanges()` trả `{ key, data, values }` |
+
+- Áp dụng cho mọi chế độ sửa: inline (`row`), `cell`, `batch` và form dialog (`editType: 'form'`).
+- Không cột nào đổi → **không gọi API**, chỉ đóng chế độ sửa.
+- So sánh: `null` / `undefined` / `''` coi như nhau; số và chuỗi cùng giá trị coi như nhau (ô `<select>` trả `"1"` cho id `1`); mảng / object so sánh sâu. So theo field cấp 1 — field lồng (`address.city`) đổi thì gửi cả object `address`.
+- Khi có `store` hoặc `editAjax`, `onRowSaved` vẫn được gọi sau khi lưu xong với **dòng đầy đủ** (dùng để báo toast...).
 
 #### Kéo-thả dòng — `allowRowDrag: true`
 
@@ -1409,9 +1436,51 @@ node build.js --watch
 ### Chạy test
 
 ```bash
-npm install   # cài vitest (chỉ cần 1 lần)
-npm test      # chạy tests/*.test.js
+npm install                       # cài vitest + Playwright (1 lần)
+npm test                          # unit test: tests/*.test.js (vitest + jsdom)
+
+npx playwright install chromium   # tải trình duyệt cho test UI (1 lần)
+npm run test:ui                   # test UI: e2e/*.e2e.js trên mọi kích thước màn hình
+npx playwright test --project=mobile-390   # chỉ 1 kích thước
+npm run test:ui:report            # mở báo cáo HTML (kèm ảnh chụp từng màn hình)
 ```
+
+**Kiểm tra từng tính năng** (`e2e/features/`, project `features`, chạy trên Chromium thật, màn hình desktop): `npx playwright test --project=features`
+
+| File | Phạm vi |
+|---|---|
+| `editors.e2e.js` | TextBox, NumberBox, ComboBox (đơn/nhiều), AutoComplete, TagBox, DateBox, CheckBox, Switch, MultiSwitch, RadioGroup, TextArea, RangeSlider, DropDownBox, Lookup |
+| `form-validation.e2e.js` | ApexForm (validate, tóm tắt lỗi, cascade, setData/reset), ValidationSummary, ValidationEngine |
+| `grid-advanced.e2e.js` | Định dạng ô, thêm/xoá/chọn nhiều, lọc cột, sort nhiều cột, xuất CSV/Excel, nhập clipboard, cột cố định, đổi độ rộng cột, lưu trạng thái, ColumnChooser, MasterDetail, TreeList, ContextMenu trên grid, CustomStore, remote API |
+| `ui-components.e2e.js` | ApexPopup, ApexTabPanel, ScrollView, VirtualScroll, Toast, ConfirmDialog, ProgressBar, Badge, Tooltip, ContextMenu, QueryBuilder, AISearchBar/AIParser, ExcelExporter, StateManager |
+| `charts-gauges-map.e2e.js` | Sparkline, DonutChart, MiniBarChart, ChartPanel, Circular/Linear/BarGauge, ApexChart (Chart.js), ApexMap (Leaflet) |
+
+Chart.js và Leaflet được cài qua npm (devDependencies) và phục vụ từ `node_modules`, nên test không cần mạng. `tests/coverage.test.js` báo lỗi nếu có export nào trong `index.js` chưa được test nhắc tới.
+
+Kích thước màn hình được test khai báo trong `SCREENS` của `playwright.config.js`: `desktop-1920`, `laptop-1366`, `tablet-768`, `mobile-390`, `mobile-360`. Test UI chạy trên trang `e2e/fixtures/grid.html` (bố cục, phân trang, tìm kiếm, sort, sửa dòng, popup lọc, dialog, virtual scroll) và smoke test hai trang demo.
+
+#### Chạy CI ở máy local
+
+```bash
+npm run ci                                        # unit test + kiểm tra bundle + UI trên 5 kích thước màn hình
+npm run ci -- --screens=mobile-390,desktop-1920   # chỉ vài kích thước
+npm run ci -- --skip-ui                           # chỉ unit test + kiểm tra bundle
+npm run ci -- --skip-features                     # bỏ bước kiểm tra tính năng
+```
+
+`scripts/ci.cjs` chạy đúng các bước của workflow GitHub Actions, theo thứ tự:
+1. **Unit tests** (vitest).
+2. **Kiểm tra bundle:** `apexgrid-v2.bundle.js` phải khớp mã nguồn; nếu quên build lại thì bước này báo lỗi.
+3. **Kiểm tra từng tính năng** của thư viện (`e2e/features/`).
+4. **Test UI** cho từng kích thước màn hình.
+
+Cuối cùng in bảng kết quả và thoát với mã ≠ 0 nếu có bước lỗi.
+
+#### GitHub Actions
+
+`.github/workflows/ui-tests.yml` hiện **chỉ chạy khi bấm tay** (tab Actions → *Tests* → *Run workflow*), không tự chạy khi push hay mở pull request. Muốn bật lại, thêm `push` / `pull_request` vào mục `on:` (hướng dẫn có trong comment đầu file). Workflow có các job:
+- **Unit tests + bundle:** chạy `npm test` và kiểm tra bundle khớp mã nguồn.
+- **UI · <màn hình>:** mỗi kích thước màn hình một job song song. Báo cáo và ảnh chụp lưu ở mục Artifacts (`ui-report-<màn hình>`).
 
 ### Cấu trúc thư mục
 
@@ -1430,7 +1499,11 @@ ApexLibrary/                  (root repo)
 ├── css/                      theme.css, form.css
 ├── README.md
 ├── docs/                     hướng dẫn sử dụng, hướng dẫn chuyển từ DevExpress, examples/
-└── tests/                    vitest (+ jsdom)
+├── tests/                    unit test — vitest (+ jsdom)
+├── e2e/                      test UI đa màn hình — Playwright (fixtures/, server.cjs)
+├── playwright.config.js      danh sách kích thước màn hình (SCREENS)
+├── scripts/ci.cjs            npm run ci — chạy CI ở máy local
+└── .github/workflows/        GitHub Actions: unit + UI tests (chỉ chạy khi bấm tay)
 ```
 
 > `build-apexgrid.cmd` copy sang `..\1. WebACS\wwwroot\lib\apex` tính từ thư mục chứa script — đặt repo này cạnh thư mục `1. WebACS`.

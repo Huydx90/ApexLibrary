@@ -248,3 +248,107 @@ describe('applyFilter (FilterGroup từ QueryBuilder / AIParser)', () => {
     expect(filter).toEqual([{ logic: 'or', rules: [{ field: 'salary', op: '>', value: 1 }] }]);
   });
 });
+
+describe('sendOnlyChangedFields', () => {
+  const rows = () => [
+    { id: 1, name: 'An', dept: 1, salary: 100, note: 'x' },
+    { id: 2, name: 'Bình', dept: 2, salary: 200, note: 'y' },
+  ];
+  const cols = [
+    { field: 'id', allowEdit: false }, { field: 'name' }, { field: 'salary', dataType: 'number' },
+    { field: 'dept', lookup: { dataSource: [{ id: 1, name: 'A' }, { id: 2, name: 'B' }], valueExpr: 'id', displayExpr: 'name' } },
+  ];
+  /** Sửa dòng `key` inline: đặt giá trị cho các field rồi bấm Lưu */
+  const editInline = (key, values) => {
+    host.querySelector(`tr[data-key="${key}"] [data-action="edit"]`).click();
+    for (const [field, v] of Object.entries(values)) {
+      const ed = host.querySelector(`.apx-row-editing [data-field="${field}"]`);
+      ed.value = v;
+      ed.dispatchEvent(new Event(ed.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true }));
+    }
+    host.querySelector('.apx-row-editing [data-action="save-edit"]').click();
+  };
+
+  it('tắt (mặc định): gửi cả dòng', async () => {
+    const onRowSaved = vi.fn();
+    new ApexGrid(host, { dataSource: rows(), columns: cols, onRowSaved });
+    await tick();
+    editInline(1, { name: 'An 2' });
+    expect(onRowSaved).toHaveBeenCalledWith({ id: 1, name: 'An 2', dept: 1, salary: 100, note: 'x' }, 'update');
+  });
+
+  it('bật: chỉ gửi cột đã đổi + khoá, grid vẫn giữ dòng đầy đủ', async () => {
+    const onRowSaved = vi.fn();
+    const g = new ApexGrid(host, { dataSource: rows(), columns: cols, onRowSaved, sendOnlyChangedFields: true });
+    await tick();
+    editInline(1, { name: 'An 2', salary: '150' });
+    expect(onRowSaved).toHaveBeenCalledWith({ id: 1, name: 'An 2', salary: 150 }, 'update');
+    expect(g.getRow(1)).toEqual({ id: 1, name: 'An 2', dept: 1, salary: 150, note: 'x' });
+    expect(host.querySelector('tr[data-key="1"] td[data-field="dept"]').textContent).toBe('A');
+  });
+
+  it('select trả "1" cho id số 1 → không tính là đổi; không đổi gì → không gọi API', async () => {
+    const onRowSaved = vi.fn();
+    const g = new ApexGrid(host, { dataSource: rows(), columns: cols, onRowSaved, sendOnlyChangedFields: true });
+    await tick();
+    editInline(1, { dept: '1', name: 'An' });
+    expect(onRowSaved).not.toHaveBeenCalled();
+    expect(g._state.editingKey).toBeNull();
+    editInline(1, { dept: '2' });
+    expect(onRowSaved).toHaveBeenCalledWith({ id: 1, dept: '2' }, 'update');
+  });
+
+  it('CustomStore.update(key, values) nhận phần đã đổi; response gộp vào dòng', async () => {
+    const update = vi.fn(async () => ({ salary: 999 }));
+    const g = new ApexGrid(host, {
+      dataSource: { store: { key: 'id', load: async () => rows(), update } },
+      columns: cols, sendOnlyChangedFields: true,
+    });
+    await tick(20);
+    editInline(2, { name: 'Bình 2' });
+    await tick(20);
+    expect(update).toHaveBeenCalledWith(2, { id: 2, name: 'Bình 2' });
+    expect(g.getRow(2)).toEqual({ id: 2, name: 'Bình 2', dept: 2, salary: 999, note: 'y' });
+  });
+
+  it('editAjax: PUT body chỉ có cột đã đổi; updateUrl(fn) nhận (payload, dòng đầy đủ)', async () => {
+    const updateUrl = vi.fn(p => `/api/emp/${p.id}`);
+    const g = new ApexGrid(host, { dataSource: rows(), columns: cols, sendOnlyChangedFields: true, editAjax: { updateUrl } });
+    await tick();
+    editInline(1, { salary: '120' });
+    await tick();
+    expect(updateUrl).toHaveBeenCalledWith({ id: 1, salary: 120 }, expect.objectContaining({ note: 'x', salary: 120 }));
+    const req = pending.find(r => r.url === '/api/emp/1');
+    expect(fetch.mock.calls.find(c => c[0] === '/api/emp/1')[1].body).toBe(JSON.stringify({ id: 1, salary: 120 }));
+    respond(req, null);
+    await tick();
+    expect(g.getRow(1)).toEqual({ id: 1, name: 'An', dept: 1, salary: 120, note: 'x' });
+  });
+
+  it('form dialog cũng chỉ gửi cột đã đổi', async () => {
+    const onRowSaved = vi.fn();
+    new ApexGrid(host, { dataSource: rows(), columns: cols, editType: 'form', onRowSaved, sendOnlyChangedFields: true });
+    await tick();
+    host.querySelector('tr[data-key="2"] [data-action="edit"]').click();
+    const input = document.querySelector('.apx-edit-form-dialog [data-field="name"]');
+    input.value = 'Bình 3';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+    document.querySelector('.apx-edit-form-dialog [data-action="save-edit-form"]').click();
+    expect(onRowSaved).toHaveBeenCalledWith({ id: 2, name: 'Bình 3' }, 'update');
+  });
+
+  it('batch: getChanges().values và onRowsSaved chỉ chứa cột đã đổi', async () => {
+    const onRowsSaved = vi.fn(async () => {});
+    const g = new ApexGrid(host, { dataSource: rows(), columns: cols, editMode: 'batch', onRowsSaved, sendOnlyChangedFields: true });
+    await tick();
+    host.querySelector('tr[data-key="1"] td[data-field="name"]').click();
+    const ed = host.querySelector('.apx-row-editing [data-field="name"]');
+    ed.value = 'X';
+    ed.dispatchEvent(new Event('input', { bubbles: true }));
+    ed.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    expect(g.getChanges()).toEqual([{ key: '1', data: { id: 1, name: 'X', dept: 1, salary: 100, note: 'x' }, values: { id: 1, name: 'X' } }]);
+    await g.saveChanges();
+    expect(onRowsSaved).toHaveBeenCalledWith([{ id: 1, name: 'X' }], 'update');
+  });
+});
