@@ -6,7 +6,7 @@
  */
 
 /** Escape HTML để chống XSS khi build chuỗi HTML từ dữ liệu */
-export const esc = s => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+export const esc = s => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
 
 /** Sinh id duy nhất, dùng cho DOM id tạm (vd input trong editor) */
 export const uid = (() => { let n = 0; return () => `apxg_${++n}`; })();

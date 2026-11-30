@@ -3,7 +3,7 @@
  * Giao diện xây dựng điều kiện lọc phức tạp kiểu DevExpress/Jira.
  * Hỗ trợ nhóm AND/OR lồng nhau, drag-drop, undo/redo.
  */
-import { TypeSystem } from '../core/TypeSystem.js';
+import { TypeSystem, esc } from '../core/TypeSystem.js';
 
 // ── Undo/Redo Stack ───────────────────────────────────────────
 class HistoryStack {
@@ -180,7 +180,7 @@ export class QueryBuilder {
     el.draggable = true;
 
     const fieldOpts = this.opts.fields
-      .map(f => `<option value="${f.field}" ${rule.field === f.field ? 'selected' : ''}>${f.label}</option>`)
+      .map(f => `<option value="${esc(f.field)}" ${rule.field === f.field ? 'selected' : ''}>${esc(f.label)}</option>`)
       .join('');
 
     const selectedField = this.opts.fields.find(f => f.field === rule.field);
@@ -199,11 +199,11 @@ export class QueryBuilder {
       <select class="apx-qb-op apx-qb-sel">${opOpts}</select>
       ${noValue ? '<span class="apx-qb-no-val"></span>' : `
         <input class="apx-qb-val apx-qb-input" type="${this._inputType(dataType)}"
-          value="${rule.value ?? ''}" placeholder="Giá trị...">
+          value="${esc(rule.value)}" placeholder="Giá trị...">
         ${needsValue2 ? `
           <span class="apx-qb-sep">—</span>
           <input class="apx-qb-val2 apx-qb-input" type="${this._inputType(dataType)}"
-            value="${rule.value2 ?? ''}" placeholder="Đến...">
+            value="${esc(rule.value2)}" placeholder="Đến...">
         ` : ''}
       `}
       <button class="apx-qb-del-rule apx-qb-btn apx-qb-btn-danger" title="Xóa điều kiện">✕</button>

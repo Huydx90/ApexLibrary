@@ -1,0 +1,13 @@
+{
+  "name": "apex-library",
+  "version": "2.0.0",
+  "private": true,
+  "description": "ApexGrid v2.0 — Enterprise DataGrid Library (vanilla JS, zero dependency)",
+  "scripts": {
+    "build": "node build.js",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "vitest": "^2.1.9"
+  }
+}

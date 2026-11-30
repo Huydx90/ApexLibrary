@@ -262,7 +262,7 @@ export class ApexGridRenderingMixin {
       btn.addEventListener('click', () => {
         delete this._state.colCheckFilters[btn.dataset.field];
         this._state.page = 1;
-        this._applyAndRender();
+        this._requery();
         this._renderHeaders();
         this._renderFilterChips();
       });

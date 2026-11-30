@@ -53,7 +53,7 @@ export class ApexGridEventsMixin {
       if (!inp) return;
       this._state.colFilters[inp.dataset.field] = inp.value.trim();
       this._state.page = 1;
-      this._applyAndRender();
+      this._requery();
     }, 300));
 
     // Body actions
@@ -79,7 +79,7 @@ export class ApexGridEventsMixin {
     this._$searchInput?.addEventListener('input', debounce(e => {
       this._state.globalSearch = e.target.value.trim();
       this._state.page = 1;
-      this._applyAndRender();
+      this._requery();
     }, 300));
 
     // Pager
@@ -87,7 +87,7 @@ export class ApexGridEventsMixin {
       const btn = e.target.closest('.apx-page-btn');
       if (btn && !btn.disabled) {
         this._state.page = parseInt(btn.dataset.page);
-        this._applyAndRender();
+        this._requery();
       }
     });
 
@@ -96,7 +96,7 @@ export class ApexGridEventsMixin {
       this._state.pageSize = parseInt(e.target.value);
       this._state.page     = 1;
       this._stateMgr?.savePageSize(this._state.pageSize);
-      this._applyAndRender();
+      this._requery();
     });
 
     // Dialog
@@ -284,7 +284,7 @@ export class ApexGridEventsMixin {
     }
     s.page = 1;
     this._stateMgr?.saveSort(s.sort);
-    this._applyAndRender();
+    this._requery();
     this._renderHeaders();
   }
 
@@ -294,25 +294,48 @@ export class ApexGridEventsMixin {
       this._ingestData(this.opts.dataSource, this.opts.dataSource.length, true);
       return;
     }
+    // Mỗi lần refresh có 1 seq riêng; response về muộn của lần trước bị bỏ
+    // qua để không đè kết quả mới (vd gõ tìm kiếm / bấm trang liên tục).
+    const seq = this._refreshSeq = (this._refreshSeq || 0) + 1;
     this._setLoading(true);
     try {
+      const remoteOps = this._isRemoteOps();
       const params = {
         skip:   (this._state.page - 1) * this._state.pageSize,
         take:   this._state.pageSize,
         search: this._state.globalSearch,
-        filter: Object.entries(this._state.colFilters)
-          .filter(([, v]) => v)
-          .map(([field, v]) => ({ field, op: 'contains', value: v })),
+        filter: this._buildRemoteFilter(remoteOps),
         sort:   this._state.sort,
         requireTotalCount: true,
       };
       const { data, totalCount } = await this._ds.load(params);
+      if (seq !== this._refreshSeq || this._destroyed) return;   // response cũ
       this._ingestData(data, totalCount, false);
     } catch (err) {
-      this.opts.onError && this.opts.onError(err);
+      if (seq === this._refreshSeq) this.opts.onError && this.opts.onError(err);
     } finally {
-      this._setLoading(false);
+      if (seq === this._refreshSeq && !this._destroyed) this._setLoading(false);
     }
+  }
+
+  /**
+   * Filter gửi lên server. Ô lọc text → 'contains'; khi remoteOperations
+   * bật, bộ lọc checkbox (popup) cũng được gửi dưới dạng 'anyof' (trước
+   * đây bị bỏ qua, chỉ lọc trên trang hiện tại ở client).
+   */
+  _buildRemoteFilter(includeCheckFilters) {
+    const colType = f => this._cols.find(c => c.field === f)?.dataType;
+    const rules = Object.entries(this._state.colFilters)
+      .filter(([, v]) => v)
+      .map(([field, v]) => ({ field, op: 'contains', value: v }));
+    if (includeCheckFilters) {
+      Object.entries(this._state.colCheckFilters).forEach(([field, set]) => {
+        if (!set) return;
+        const values = [...set].map(k => (k === '__null__' ? null : k));
+        rules.push({ field, op: 'anyof', value: values, dataType: colType(field) });
+      });
+    }
+    return rules;
   }
 
   _bindColResize() {

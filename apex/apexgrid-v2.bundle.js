@@ -28,7 +28,32 @@
  */
 
 // ── Tiny helper: HTML escape (chống XSS) ──────────────────────
-var esc = s => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+var esc = s => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+
+// Collator dùng chung cho sort chuỗi: đúng thứ tự tiếng Việt ("Ánh" trước
+// "Bình") và so số trong chuỗi tự nhiên ("A2" trước "A10").
+var _collator = new Intl.Collator('vi', { numeric: true });
+
+var _DATE_ONLY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+var _ISO_LIKE_RE  = /^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?$/;
+
+/**
+ * Parse giá trị ngày → Date (hoặc null nếu không hợp lệ).
+ * Chuỗi "yyyy-MM-dd" được hiểu là ngày LOCAL (new Date('2024-05-01') mặc
+ * định parse theo UTC → lệch ngày ở múi giờ âm).
+ */
+function _toDate(v) {
+  if (v instanceof Date) return isNaN(v) ? null : v;
+  if (v === null || v === undefined || v === '') return null;
+  if (typeof v === 'string') {
+    const m = _DATE_ONLY_RE.exec(v.trim());
+    if (m) return new Date(+m[1], +m[2] - 1, +m[3]);
+  }
+  const d = new Date(v);
+  return isNaN(d) ? null : d;
+}
+
+var _isDateType = t => t === 'date' || t === 'datetime';
 
 var FieldTypes = {
   STRING:   'string',
@@ -73,6 +98,46 @@ class TypeSystem {
     return (map[type] || ['=','!=']).map(op => ({ value: op, label: OPERATOR_LABELS[op] || op }));
   }
 
+  /**
+   * Chuyển giá trị sang dạng so sánh được cho các toán tử >, <, between...
+   * - dataType date/datetime (hoặc giá trị là Date / chuỗi ISO) → timestamp
+   * - còn lại → Number
+   * Trước đây luôn dùng Number(), nên Number('2024-05-01') = NaN khiến mọi
+   * bộ lọc ngày (> < between) luôn trả false.
+   */
+  static _toComparable(v, dataType) {
+    if (_isDateType(dataType) || v instanceof Date ||
+        (typeof v === 'string' && _ISO_LIKE_RE.test(v.trim()))) {
+      const d = _toDate(v);
+      return d ? d.getTime() : NaN;
+    }
+    return Number(v);
+  }
+
+  /** Khoá ngày "yyyy-MM-dd" (local) để so sánh = / != cho kiểu date */
+  static _dayKey(v) {
+    const d = _toDate(v);
+    return d ? `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}` : null;
+  }
+
+  /**
+   * Comparator dùng chung cho sort (grid local + DataSource):
+   * số so số, Date/chuỗi ISO so theo thời gian, chuỗi so theo collator
+   * tiếng Việt. null/undefined luôn xếp cuối (do caller xử lý dir).
+   */
+  static compare(a, b) {
+    if (a === b) return 0;
+    if (a === null || a === undefined || a === '') return (b === null || b === undefined || b === '') ? 0 : 1;
+    if (b === null || b === undefined || b === '') return -1;
+    if (typeof a === 'number' && typeof b === 'number') return a - b;
+    if (typeof a === 'boolean' && typeof b === 'boolean') return Number(a) - Number(b);
+    if (a instanceof Date || b instanceof Date) {
+      const ta = TypeSystem._toComparable(a, 'date'), tb = TypeSystem._toComparable(b, 'date');
+      if (!isNaN(ta) && !isNaN(tb)) return ta - tb;
+    }
+    return _collator.compare(String(a), String(b));
+  }
+
   /** Kiểm tra điều kiện lọc cho một giá trị */
   static applyOperator(itemVal, op, filterVal, filterVal2, dataType) {
     if (op === 'isblank')    return itemVal === null || itemVal === undefined || itemVal === '';
@@ -86,17 +151,27 @@ class TypeSystem {
         if (dataType === 'number' || dataType === 'currency') {
           return Number(itemVal) === Number(filterVal);
         }
+        // date: so theo NGÀY ("2024-05-01" = "2024-05-01T08:30:00")
+        if (dataType === 'date') {
+          const a = TypeSystem._dayKey(itemVal), b = TypeSystem._dayKey(filterVal);
+          return a !== null && a === b;
+        }
+        if (dataType === 'datetime') {
+          const a = TypeSystem._toComparable(itemVal, dataType), b = TypeSystem._toComparable(filterVal, dataType);
+          return !isNaN(a) && a === b;
+        }
         return String(itemVal).toLowerCase() === String(filterVal).toLowerCase();
       case '!=':
-        // Fix: So sánh theo dataType để tránh "10" !== "10.0"
-        if (dataType === 'number' || dataType === 'currency') {
-          return Number(itemVal) !== Number(filterVal);
-        }
-        return String(itemVal).toLowerCase() !== String(filterVal).toLowerCase();
-      case '>':           return Number(itemVal) > Number(filterVal);
-      case '>=':          return Number(itemVal) >= Number(filterVal);
-      case '<':           return Number(itemVal) < Number(filterVal);
-      case '<=':          return Number(itemVal) <= Number(filterVal);
+        return !TypeSystem.applyOperator(itemVal, '=', filterVal, filterVal2, dataType);
+      case '>':
+      case '>=':
+      case '<':
+      case '<=': {
+        const a = TypeSystem._toComparable(itemVal, dataType);
+        const b = TypeSystem._toComparable(filterVal, dataType);
+        if (isNaN(a) || isNaN(b)) return false;
+        return op === '>' ? a > b : op === '>=' ? a >= b : op === '<' ? a < b : a <= b;
+      }
       case 'contains':    return String(itemVal).toLowerCase().includes(String(filterVal).toLowerCase());
       case 'notcontains': return !String(itemVal).toLowerCase().includes(String(filterVal).toLowerCase());
       case 'startswith':  return String(itemVal).toLowerCase().startsWith(String(filterVal).toLowerCase());
@@ -104,7 +179,14 @@ class TypeSystem {
       case '!startswith': return !String(itemVal).toLowerCase().startsWith(String(filterVal).toLowerCase());
       case '!endswith':   return !String(itemVal).toLowerCase().endsWith(String(filterVal).toLowerCase());
       case 'between': {
-        const n = Number(itemVal), lo = Number(filterVal), hi = Number(filterVal2);
+        const n  = TypeSystem._toComparable(itemVal, dataType);
+        const lo = TypeSystem._toComparable(filterVal, dataType);
+        let   hi = TypeSystem._toComparable(filterVal2, dataType);
+        if (isNaN(n) || isNaN(lo) || isNaN(hi)) return false;
+        // date: cận trên "yyyy-MM-dd" tính trọn ngày đó (tới 23:59:59.999)
+        if (dataType === 'date' && typeof filterVal2 === 'string' && _DATE_ONLY_RE.test(filterVal2.trim())) {
+          hi += 86400000 - 1;
+        }
         return n >= lo && n <= hi;
       }
       case 'anyof': {
@@ -161,14 +243,14 @@ class TypeSystem {
       }
 
       case FieldTypes.DATE: {
-        const d = value instanceof Date ? value : new Date(value);
-        if (isNaN(d)) return value;
+        const d = _toDate(value);
+        if (!d) return esc(value);
         return options.format ? TypeSystem.formatDate(d, options.format) : d.toLocaleDateString('vi-VN');
       }
 
       case FieldTypes.DATETIME: {
         const d = value instanceof Date ? value : new Date(value);
-        if (isNaN(d)) return value;
+        if (isNaN(d)) return esc(value);
         return options.format ? TypeSystem.formatDate(d, options.format) : d.toLocaleString('vi-VN');
       }
 
@@ -301,6 +383,8 @@ class DataSource {
     this._total     = this._store.length;
     this._cache     = null;
     this._loading   = false;
+    this._pending   = 0;     // số request load() đang chạy
+    this._loadSeq   = 0;     // tăng mỗi lần load() — để caller bỏ kết quả cũ
     this._listeners = {};
   }
 
@@ -325,7 +409,12 @@ class DataSource {
    * @param {boolean} params.requireTotalCount
    */
   async load(params = {}) {
-    if (this._loading) return { data: [], totalCount: 0 };
+    // Trước đây: đang load thì trả ngay { data: [] } cho lần gọi sau → grid
+    // hiển thị trống rồi bị kết quả CŨ của request đầu đè lên (vd gõ tìm
+    // kiếm nhanh). Giờ mọi lần gọi đều chạy thật; kết quả có kèm `seq`
+    // (không enumerable) để caller tự bỏ qua response đã lỗi thời.
+    const seq = ++this._loadSeq;
+    this._pending++;
     this._loading = true;
     this._emit('loading', params);
     this.opts.onLoading && this.opts.onLoading(params);
@@ -339,6 +428,7 @@ class DataSource {
       } else {
         result = this._loadLocal(params);
       }
+      Object.defineProperty(result, 'seq', { value: seq, enumerable: false });
       this._emit('loaded', result);
       this.opts.onLoaded && this.opts.onLoaded(result);
       return result;
@@ -346,9 +436,12 @@ class DataSource {
       this._emit('error', err);
       this.opts.onError && this.opts.onError(err);
       console.error('[DataSource]', err);
-      return { data: [], totalCount: 0 };
+      const empty = { data: [], totalCount: 0 };
+      Object.defineProperty(empty, 'seq', { value: seq, enumerable: false });
+      return empty;
     } finally {
-      this._loading = false;
+      this._pending--;
+      this._loading = this._pending > 0;
     }
   }
 
@@ -429,7 +522,8 @@ class DataSource {
     if (search && search.trim()) {
       const kw = search.trim().toLowerCase();
       data = data.filter(row =>
-        Object.values(row).some(v => String(v ?? '').toLowerCase().includes(kw))
+        Object.values(row).some(v =>
+          v !== null && typeof v === 'object' ? false : String(v ?? '').toLowerCase().includes(kw))
       );
     }
 
@@ -470,7 +564,7 @@ class DataSource {
       filterGroup.every(rule => {
         if (rule.rules) return this._matchGroup(row, rule, dataTypeMap); // nested group
         const val = this._getField(row, rule.field);
-        return TypeSystem.applyOperator(val, rule.op, rule.value, rule.value2, dataTypeMap[rule.field]);
+        return TypeSystem.applyOperator(val, rule.op, rule.value, rule.value2, rule.dataType || dataTypeMap[rule.field]);
       })
     );
   }
@@ -486,7 +580,7 @@ class DataSource {
     return rules[fn](rule => {
       if (rule.rules) return this._matchGroup(row, rule, dataTypeMap); // nested
       const val = this._getField(row, rule.field);
-      return TypeSystem.applyOperator(val, rule.op, rule.value, rule.value2, dataTypeMap[rule.field]);
+      return TypeSystem.applyOperator(val, rule.op, rule.value, rule.value2, rule.dataType || dataTypeMap[rule.field]);
     });
   }
 
@@ -495,11 +589,14 @@ class DataSource {
       for (const { field, dir } of sort) {
         const va = this._getField(a, field);
         const vb = this._getField(b, field);
-        if (va === vb) continue;
-        if (va == null) return 1;
-        if (vb == null) return -1;
-        const cmp = va < vb ? -1 : 1;
-        return dir === 'desc' ? -cmp : cmp;
+        const aNull = va === null || va === undefined || va === '';
+        const bNull = vb === null || vb === undefined || vb === '';
+        if (aNull || bNull) {
+          if (aNull && bNull) continue;
+          return aNull ? 1 : -1;                     // null luôn xếp cuối
+        }
+        const cmp = TypeSystem.compare(va, vb);
+        if (cmp !== 0) return dir === 'desc' ? -cmp : cmp;
       }
       return 0;
     });
@@ -533,12 +630,19 @@ class DataSource {
         const promise = fetch(src, { headers: lookup.headers || {} })
           .then(r => { if (!r.ok) throw new Error(`Lookup HTTP ${r.status}`); return r.json(); })
           .then(raw => {
+            // Fix: trước đây split nhầm chuỗi URL (src) thay vì dataField
+            // → lookup URL có dataField luôn ra mảng rỗng.
             const arr = lookup.dataField
-              ? src.split('.').reduce((o, k) => o?.[k], raw)
-              : (Array.isArray(raw) ? raw : []);
-            return arr;
+              ? lookup.dataField.split('.').reduce((o, k) => o?.[k], raw)
+              : raw;
+            return Array.isArray(arr) ? arr : [];
           })
-          .catch(() => []);
+          .catch(err => {
+            // Không cache kết quả lỗi — lần sau gọi lại API
+            if (_lookupCache.get(src) === promise) _lookupCache.delete(src);
+            console.warn('[DataSource] lookup failed:', src, err);
+            return [];
+          });
         _lookupCache.set(src, promise);
         items = await promise;
       }
@@ -607,6 +711,8 @@ class DataSource {
   getStore() { return this._store; }
   getTotalCount() { return this._store.length; }
   isLoading() { return this._loading; }
+  /** seq của lần load() mới nhất — so với result.seq để biết kết quả còn mới không */
+  get lastLoadSeq() { return this._loadSeq; }
 }
 
 // ── StateManager.js ──────────────────────────────────
@@ -3625,7 +3731,7 @@ class QueryBuilder {
     el.draggable = true;
 
     const fieldOpts = this.opts.fields
-      .map(f => `<option value="${f.field}" ${rule.field === f.field ? 'selected' : ''}>${f.label}</option>`)
+      .map(f => `<option value="${esc(f.field)}" ${rule.field === f.field ? 'selected' : ''}>${esc(f.label)}</option>`)
       .join('');
 
     const selectedField = this.opts.fields.find(f => f.field === rule.field);
@@ -3644,11 +3750,11 @@ class QueryBuilder {
       <select class="apx-qb-op apx-qb-sel">${opOpts}</select>
       ${noValue ? '<span class="apx-qb-no-val"></span>' : `
         <input class="apx-qb-val apx-qb-input" type="${this._inputType(dataType)}"
-          value="${rule.value ?? ''}" placeholder="Giá trị...">
+          value="${esc(rule.value)}" placeholder="Giá trị...">
         ${needsValue2 ? `
           <span class="apx-qb-sep">—</span>
           <input class="apx-qb-val2 apx-qb-input" type="${this._inputType(dataType)}"
-            value="${rule.value2 ?? ''}" placeholder="Đến...">
+            value="${esc(rule.value2)}" placeholder="Đến...">
         ` : ''}
       `}
       <button class="apx-qb-del-rule apx-qb-btn apx-qb-btn-danger" title="Xóa điều kiện">✕</button>
@@ -5727,7 +5833,7 @@ class ApexMap {
  */
 
 /** Escape HTML để chống XSS khi build chuỗi HTML từ dữ liệu */
-var esc = s => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+var esc = s => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
 
 /** Sinh id duy nhất, dùng cho DOM id tạm (vd input trong editor) */
 var uid = (() => { let n = 0; return () => `apxg_${++n}`; })();
@@ -6019,7 +6125,7 @@ class ApexGridRenderingMixin {
       btn.addEventListener('click', () => {
         delete this._state.colCheckFilters[btn.dataset.field];
         this._state.page = 1;
-        this._applyAndRender();
+        this._requery();
         this._renderHeaders();
         this._renderFilterChips();
       });
@@ -6473,7 +6579,7 @@ class ApexGridEventsMixin {
       if (!inp) return;
       this._state.colFilters[inp.dataset.field] = inp.value.trim();
       this._state.page = 1;
-      this._applyAndRender();
+      this._requery();
     }, 300));
 
     // Body actions
@@ -6499,7 +6605,7 @@ class ApexGridEventsMixin {
     this._$searchInput?.addEventListener('input', debounce(e => {
       this._state.globalSearch = e.target.value.trim();
       this._state.page = 1;
-      this._applyAndRender();
+      this._requery();
     }, 300));
 
     // Pager
@@ -6507,7 +6613,7 @@ class ApexGridEventsMixin {
       const btn = e.target.closest('.apx-page-btn');
       if (btn && !btn.disabled) {
         this._state.page = parseInt(btn.dataset.page);
-        this._applyAndRender();
+        this._requery();
       }
     });
 
@@ -6516,7 +6622,7 @@ class ApexGridEventsMixin {
       this._state.pageSize = parseInt(e.target.value);
       this._state.page     = 1;
       this._stateMgr?.savePageSize(this._state.pageSize);
-      this._applyAndRender();
+      this._requery();
     });
 
     // Dialog
@@ -6704,7 +6810,7 @@ class ApexGridEventsMixin {
     }
     s.page = 1;
     this._stateMgr?.saveSort(s.sort);
-    this._applyAndRender();
+    this._requery();
     this._renderHeaders();
   }
 
@@ -6714,25 +6820,48 @@ class ApexGridEventsMixin {
       this._ingestData(this.opts.dataSource, this.opts.dataSource.length, true);
       return;
     }
+    // Mỗi lần refresh có 1 seq riêng; response về muộn của lần trước bị bỏ
+    // qua để không đè kết quả mới (vd gõ tìm kiếm / bấm trang liên tục).
+    const seq = this._refreshSeq = (this._refreshSeq || 0) + 1;
     this._setLoading(true);
     try {
+      const remoteOps = this._isRemoteOps();
       const params = {
         skip:   (this._state.page - 1) * this._state.pageSize,
         take:   this._state.pageSize,
         search: this._state.globalSearch,
-        filter: Object.entries(this._state.colFilters)
-          .filter(([, v]) => v)
-          .map(([field, v]) => ({ field, op: 'contains', value: v })),
+        filter: this._buildRemoteFilter(remoteOps),
         sort:   this._state.sort,
         requireTotalCount: true,
       };
       const { data, totalCount } = await this._ds.load(params);
+      if (seq !== this._refreshSeq || this._destroyed) return;   // response cũ
       this._ingestData(data, totalCount, false);
     } catch (err) {
-      this.opts.onError && this.opts.onError(err);
+      if (seq === this._refreshSeq) this.opts.onError && this.opts.onError(err);
     } finally {
-      this._setLoading(false);
+      if (seq === this._refreshSeq && !this._destroyed) this._setLoading(false);
     }
+  }
+
+  /**
+   * Filter gửi lên server. Ô lọc text → 'contains'; khi remoteOperations
+   * bật, bộ lọc checkbox (popup) cũng được gửi dưới dạng 'anyof' (trước
+   * đây bị bỏ qua, chỉ lọc trên trang hiện tại ở client).
+   */
+  _buildRemoteFilter(includeCheckFilters) {
+    const colType = f => this._cols.find(c => c.field === f)?.dataType;
+    const rules = Object.entries(this._state.colFilters)
+      .filter(([, v]) => v)
+      .map(([field, v]) => ({ field, op: 'contains', value: v }));
+    if (includeCheckFilters) {
+      Object.entries(this._state.colCheckFilters).forEach(([field, set]) => {
+        if (!set) return;
+        const values = [...set].map(k => (k === '__null__' ? null : k));
+        rules.push({ field, op: 'anyof', value: values, dataType: colType(field) });
+      });
+    }
+    return rules;
   }
 
   _bindColResize() {
@@ -8195,6 +8324,15 @@ class ApexGridImportExportMixin {
 
 
 
+/** Bỏ tag HTML + giải mã các entity mà esc() sinh ra → text thuần */
+function _htmlToText(html) {
+  return String(html ?? '')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"').replace(/&#39;/g, "'")
+    .replace(/&amp;/g, '&');
+}
+
 // ══════════════════════════════════════════════════════════════
 // FILTER POPUP MANAGER (DevExpress-style checkbox popup)
 // ══════════════════════════════════════════════════════════════
@@ -8224,7 +8362,10 @@ class FilterPopupManager {
       if (col.lookup?._resolved) {
         label = String(DataSource.getLookupDisplay(raw, col.lookup) ?? raw ?? '(Trống)');
       } else {
-        label = raw === null || raw === undefined || raw === '' ? '(Trống)' : TypeSystem.formatValue(raw, col.dataType || 'string').replace(/<[^>]+>/g,'');
+        // formatValue trả HTML đã escape → bỏ tag và giải mã entity về text
+        // thuần, vì _renderList sẽ esc() lại 1 lần (trước đây "A & B" hiện
+        // thành "A &amp; B" do bị escape 2 lần).
+        label = raw === null || raw === undefined || raw === '' ? '(Trống)' : _htmlToText(TypeSystem.formatValue(raw, col.dataType || 'string'));
       }
       if (!valueMap.has(key)) valueMap.set(key, { raw, label, count: 0 });
       valueMap.get(key).count++;
@@ -8339,7 +8480,7 @@ class FilterPopupManager {
         this.grid._state.colCheckFilters[col.field] = new Set(this._pending);
       }
       this.grid._state.page = 1;
-      this.grid._applyAndRender();
+      this.grid._requery();
       this.grid._renderHeaders();
       this.grid._renderFilterChips();
       this.close();
@@ -8428,6 +8569,12 @@ class ApexGrid {
       showPager:        true,
 
       // Remote
+      // true → paging/sort/filter/search do SERVER xử lý (giống DevExtreme
+      // remoteOperations): mỗi lần đổi trang/sort/lọc grid gọi lại load()
+      // với skip/take/sort/filter, dùng totalCount server trả về cho pager
+      // và KHÔNG lọc/cắt trang lại ở client. Chỉ có tác dụng khi dataSource
+      // là URL / {url} / {store}. false (mặc định) → coi dữ liệu server trả
+      // về là toàn bộ tập dữ liệu, mọi thao tác làm ở client như trước.
       remoteOperations: false,
 
       // Persistence
@@ -8748,8 +8895,44 @@ class ApexGrid {
   }
 
   // ── Helpers: Build Frozen Left Map ─────────────────────
+  /** true khi paging/sort/filter được giao cho server (xem opts.remoteOperations) */
+  _isRemoteOps() {
+    return !!this.opts.remoteOperations
+      && !Array.isArray(this.opts.dataSource)
+      && !!(this._ds?.opts?.remote || this._ds?.hasStore?.());
+  }
+
+  /**
+   * Áp dụng lại page/sort/filter/search: remote ops → gọi lại server,
+   * ngược lại → xử lý local như cũ.
+   */
+  _requery() {
+    if (this._isRemoteOps()) return this.refresh();
+    this._applyAndRender();
+  }
+
+  /** Giá trị dùng để sort/search: cột lookup dùng text hiển thị thay vì ID */
+  _displayValueForOps(row, col) {
+    const raw = this._getField(row, col.field);
+    if (col?.lookup?._resolved && raw !== null && raw !== undefined && raw !== '' && !Array.isArray(raw)) {
+      return DataSource.getLookupDisplay(raw, col.lookup);
+    }
+    return raw;
+  }
+
   _applyAndRender() {
     const s = this._state;
+
+    // Remote operations: server đã lọc/sort/cắt trang — hiển thị nguyên
+    // trang server trả về, giữ totalRows = totalCount của server.
+    if (this._isRemoteOps()) {
+      s.displayData = [...s.allData];
+      this._renderBody();
+      this._renderFooter();
+      this.opts.onDataLoaded && this.opts.onDataLoaded(s.displayData);
+      return;
+    }
+
     let data = [...s.allData];
 
     // 1. Checkbox popup filters
@@ -8775,21 +8958,33 @@ class ApexGrid {
     if (s.globalSearch) {
       const kw = s.globalSearch.toLowerCase();
       data = data.filter(row =>
-        this._cols.some(col =>
-          String(this._getField(row, col.field) ?? '').toLowerCase().includes(kw)
-        )
+        this._cols.some(col => {
+          if (String(this._getField(row, col.field) ?? '').toLowerCase().includes(kw)) return true;
+          // Cột lookup: tìm được theo cả text hiển thị (vd tên phòng ban)
+          return !!col.lookup?._resolved &&
+            String(this._displayValueForOps(row, col) ?? '').toLowerCase().includes(kw);
+        })
       );
     }
 
     // 4. Sort
     if (s.sort.length) {
+      const colMap = new Map(this._cols.map(c => [c.field, c]));
       data = [...data].sort((a, b) => {
         for (const { field, dir } of s.sort) {
-          const va = this._getField(a, field), vb = this._getField(b, field);
-          if (va === vb) continue;
-          if (va == null) return 1;
-          if (vb == null) return -1;
-          return (va < vb ? -1 : 1) * (dir === 'desc' ? -1 : 1);
+          const col = colMap.get(field);
+          const va = col ? this._displayValueForOps(a, col) : this._getField(a, field);
+          const vb = col ? this._displayValueForOps(b, col) : this._getField(b, field);
+          const aNull = va === null || va === undefined || va === '';
+          const bNull = vb === null || vb === undefined || vb === '';
+          if (aNull || bNull) {
+            if (aNull && bNull) continue;
+            return aNull ? 1 : -1;                   // null luôn xếp cuối
+          }
+          // So sánh theo collator tiếng Việt / số / ngày (trước đây dùng
+          // toán tử < nên "Ánh" bị xếp sau "Zed")
+          const cmp = TypeSystem.compare(va, vb);
+          if (cmp !== 0) return dir === 'desc' ? -cmp : cmp;
         }
         return 0;
       });
@@ -8797,7 +8992,9 @@ class ApexGrid {
 
     s.totalRows = data.length;
 
-    // 5. Paginate
+    // 5. Paginate — kéo page về trang cuối nếu lọc làm giảm số trang
+    const maxPage = Math.max(1, Math.ceil(s.totalRows / s.pageSize));
+    if (s.page > maxPage) s.page = maxPage;
     const start     = (s.page - 1) * s.pageSize;
     s.displayData   = data.slice(start, start + s.pageSize);
 
@@ -8899,11 +9096,11 @@ class ApexGrid {
     this._state.globalSearch = '';
     if (this._$searchInput) this._$searchInput.value = '';
     this._state.page = 1;
-    this._applyAndRender();
+    this._requery();
     this._renderHeaders();
     this._renderFilterChips();
   }
-  goToPage(p)    { this._state.page = p; this._applyAndRender(); }
+  goToPage(p)    { this._state.page = p; return this._requery(); }
 
   getRow(key) {
     return this._findRow(key) || false;
@@ -8913,7 +9110,7 @@ class ApexGrid {
   setFilter(value) {
     this._state.globalSearch = value;
     this._state.page = 1;
-    this._applyAndRender();
+    return this._requery();
   }
 
   // Clear filter
@@ -8922,7 +9119,7 @@ class ApexGrid {
     this._state.colFilters = {};
     this._state.colCheckFilters = {};
     this._state.page = 1;
-    this._applyAndRender();
+    return this._requery();
   }
 
   // Update data (for SignalR updates)
@@ -8958,8 +9155,13 @@ class ApexGrid {
     // Cleanup drag-pan listeners if any exist
     // (pointer events are attached to _tableWrap and cleaned up automatically)
     
+    this._stopLoadingTimer();
+    // Bỏ mọi response load() còn đang bay về sau khi destroy
+    this._refreshSeq = (this._refreshSeq || 0) + 1;
+    this._destroyed = true;
+
     this.container.innerHTML = '';
-    this.container.classList.remove('apx-grid-host');
+    this.container.classList.remove('apx-grid-host', `apx-density-${this.opts.density}`);
   }
 }
 
@@ -10769,6 +10971,7 @@ class AISearchBar {
  * Zero dependency — tất cả bằng SVG thuần.
  */
 
+
 // ── Tiny palette ─────────────────────────────────────────────
 var PALETTE = [
   '#2563eb','#7c3aed','#db2777','#dc2626',
@@ -11067,7 +11270,7 @@ class DonutChart {
         row.style.cssText = 'display:flex;align-items:center;gap:7px';
         row.innerHTML = `
           <span style="width:10px;height:10px;border-radius:50%;background:${color};flex-shrink:0"></span>
-          <span style="color:#374151;font-weight:600;white-space:nowrap">${seg.label || ''}</span>
+          <span style="color:#374151;font-weight:600;white-space:nowrap">${esc(seg.label)}</span>
           <span style="color:#94a3b8;margin-left:auto;padding-left:12px;font-variant-numeric:tabular-nums">${pct}%</span>`;
         legend.appendChild(row);
       });
@@ -11234,8 +11437,8 @@ class ChartPanel {
         const isPos  = typeof m.change === 'number' ? m.change >= 0 : true;
         const chgStr = m.change != null ? `${isPos ? '▲' : '▼'} ${Math.abs(m.change)}%` : '';
         card.innerHTML = `
-          <div class="apx-cp-metric-label">${m.label || ''}</div>
-          <div class="apx-cp-metric-value" style="color:${m.color || '#0f172a'}">${m.value ?? ''}</div>
+          <div class="apx-cp-metric-label">${esc(m.label)}</div>
+          <div class="apx-cp-metric-value" style="color:${esc(m.color || '#0f172a')}">${esc(m.value)}</div>
           ${chgStr ? `<div class="apx-cp-metric-change ${isPos ? 'pos' : 'neg'}">${chgStr}</div>` : ''}
           <div class="apx-cp-metric-spark" id="sp_${Math.random().toString(36).slice(2,8)}"></div>
         `;

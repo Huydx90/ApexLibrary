@@ -24,6 +24,15 @@ import { ApexGridEditingMixin }       from './ApexGrid.editing.js';
 import { ApexGridSelectionMixin }     from './ApexGrid.selection.js';
 import { ApexGridImportExportMixin }  from './ApexGrid.importExport.js';
 
+/** Bỏ tag HTML + giải mã các entity mà esc() sinh ra → text thuần */
+function _htmlToText(html) {
+  return String(html ?? '')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"').replace(/&#39;/g, "'")
+    .replace(/&amp;/g, '&');
+}
+
 // ══════════════════════════════════════════════════════════════
 // FILTER POPUP MANAGER (DevExpress-style checkbox popup)
 // ══════════════════════════════════════════════════════════════
@@ -53,7 +62,10 @@ class FilterPopupManager {
       if (col.lookup?._resolved) {
         label = String(DataSource.getLookupDisplay(raw, col.lookup) ?? raw ?? '(Trống)');
       } else {
-        label = raw === null || raw === undefined || raw === '' ? '(Trống)' : TypeSystem.formatValue(raw, col.dataType || 'string').replace(/<[^>]+>/g,'');
+        // formatValue trả HTML đã escape → bỏ tag và giải mã entity về text
+        // thuần, vì _renderList sẽ esc() lại 1 lần (trước đây "A & B" hiện
+        // thành "A &amp; B" do bị escape 2 lần).
+        label = raw === null || raw === undefined || raw === '' ? '(Trống)' : _htmlToText(TypeSystem.formatValue(raw, col.dataType || 'string'));
       }
       if (!valueMap.has(key)) valueMap.set(key, { raw, label, count: 0 });
       valueMap.get(key).count++;
@@ -168,7 +180,7 @@ class FilterPopupManager {
         this.grid._state.colCheckFilters[col.field] = new Set(this._pending);
       }
       this.grid._state.page = 1;
-      this.grid._applyAndRender();
+      this.grid._requery();
       this.grid._renderHeaders();
       this.grid._renderFilterChips();
       this.close();
@@ -257,6 +269,12 @@ export class ApexGrid {
       showPager:        true,
 
       // Remote
+      // true → paging/sort/filter/search do SERVER xử lý (giống DevExtreme
+      // remoteOperations): mỗi lần đổi trang/sort/lọc grid gọi lại load()
+      // với skip/take/sort/filter, dùng totalCount server trả về cho pager
+      // và KHÔNG lọc/cắt trang lại ở client. Chỉ có tác dụng khi dataSource
+      // là URL / {url} / {store}. false (mặc định) → coi dữ liệu server trả
+      // về là toàn bộ tập dữ liệu, mọi thao tác làm ở client như trước.
       remoteOperations: false,
 
       // Persistence
@@ -577,8 +595,44 @@ export class ApexGrid {
   }
 
   // ── Helpers: Build Frozen Left Map ─────────────────────
+  /** true khi paging/sort/filter được giao cho server (xem opts.remoteOperations) */
+  _isRemoteOps() {
+    return !!this.opts.remoteOperations
+      && !Array.isArray(this.opts.dataSource)
+      && !!(this._ds?.opts?.remote || this._ds?.hasStore?.());
+  }
+
+  /**
+   * Áp dụng lại page/sort/filter/search: remote ops → gọi lại server,
+   * ngược lại → xử lý local như cũ.
+   */
+  _requery() {
+    if (this._isRemoteOps()) return this.refresh();
+    this._applyAndRender();
+  }
+
+  /** Giá trị dùng để sort/search: cột lookup dùng text hiển thị thay vì ID */
+  _displayValueForOps(row, col) {
+    const raw = this._getField(row, col.field);
+    if (col?.lookup?._resolved && raw !== null && raw !== undefined && raw !== '' && !Array.isArray(raw)) {
+      return DataSource.getLookupDisplay(raw, col.lookup);
+    }
+    return raw;
+  }
+
   _applyAndRender() {
     const s = this._state;
+
+    // Remote operations: server đã lọc/sort/cắt trang — hiển thị nguyên
+    // trang server trả về, giữ totalRows = totalCount của server.
+    if (this._isRemoteOps()) {
+      s.displayData = [...s.allData];
+      this._renderBody();
+      this._renderFooter();
+      this.opts.onDataLoaded && this.opts.onDataLoaded(s.displayData);
+      return;
+    }
+
     let data = [...s.allData];
 
     // 1. Checkbox popup filters
@@ -604,21 +658,33 @@ export class ApexGrid {
     if (s.globalSearch) {
       const kw = s.globalSearch.toLowerCase();
       data = data.filter(row =>
-        this._cols.some(col =>
-          String(this._getField(row, col.field) ?? '').toLowerCase().includes(kw)
-        )
+        this._cols.some(col => {
+          if (String(this._getField(row, col.field) ?? '').toLowerCase().includes(kw)) return true;
+          // Cột lookup: tìm được theo cả text hiển thị (vd tên phòng ban)
+          return !!col.lookup?._resolved &&
+            String(this._displayValueForOps(row, col) ?? '').toLowerCase().includes(kw);
+        })
       );
     }
 
     // 4. Sort
     if (s.sort.length) {
+      const colMap = new Map(this._cols.map(c => [c.field, c]));
       data = [...data].sort((a, b) => {
         for (const { field, dir } of s.sort) {
-          const va = this._getField(a, field), vb = this._getField(b, field);
-          if (va === vb) continue;
-          if (va == null) return 1;
-          if (vb == null) return -1;
-          return (va < vb ? -1 : 1) * (dir === 'desc' ? -1 : 1);
+          const col = colMap.get(field);
+          const va = col ? this._displayValueForOps(a, col) : this._getField(a, field);
+          const vb = col ? this._displayValueForOps(b, col) : this._getField(b, field);
+          const aNull = va === null || va === undefined || va === '';
+          const bNull = vb === null || vb === undefined || vb === '';
+          if (aNull || bNull) {
+            if (aNull && bNull) continue;
+            return aNull ? 1 : -1;                   // null luôn xếp cuối
+          }
+          // So sánh theo collator tiếng Việt / số / ngày (trước đây dùng
+          // toán tử < nên "Ánh" bị xếp sau "Zed")
+          const cmp = TypeSystem.compare(va, vb);
+          if (cmp !== 0) return dir === 'desc' ? -cmp : cmp;
         }
         return 0;
       });
@@ -626,7 +692,9 @@ export class ApexGrid {
 
     s.totalRows = data.length;
 
-    // 5. Paginate
+    // 5. Paginate — kéo page về trang cuối nếu lọc làm giảm số trang
+    const maxPage = Math.max(1, Math.ceil(s.totalRows / s.pageSize));
+    if (s.page > maxPage) s.page = maxPage;
     const start     = (s.page - 1) * s.pageSize;
     s.displayData   = data.slice(start, start + s.pageSize);
 
@@ -728,11 +796,11 @@ export class ApexGrid {
     this._state.globalSearch = '';
     if (this._$searchInput) this._$searchInput.value = '';
     this._state.page = 1;
-    this._applyAndRender();
+    this._requery();
     this._renderHeaders();
     this._renderFilterChips();
   }
-  goToPage(p)    { this._state.page = p; this._applyAndRender(); }
+  goToPage(p)    { this._state.page = p; return this._requery(); }
 
   getRow(key) {
     return this._findRow(key) || false;
@@ -742,7 +810,7 @@ export class ApexGrid {
   setFilter(value) {
     this._state.globalSearch = value;
     this._state.page = 1;
-    this._applyAndRender();
+    return this._requery();
   }
 
   // Clear filter
@@ -751,7 +819,7 @@ export class ApexGrid {
     this._state.colFilters = {};
     this._state.colCheckFilters = {};
     this._state.page = 1;
-    this._applyAndRender();
+    return this._requery();
   }
 
   // Update data (for SignalR updates)
@@ -787,8 +855,13 @@ export class ApexGrid {
     // Cleanup drag-pan listeners if any exist
     // (pointer events are attached to _tableWrap and cleaned up automatically)
     
+    this._stopLoadingTimer();
+    // Bỏ mọi response load() còn đang bay về sau khi destroy
+    this._refreshSeq = (this._refreshSeq || 0) + 1;
+    this._destroyed = true;
+
     this.container.innerHTML = '';
-    this.container.classList.remove('apx-grid-host');
+    this.container.classList.remove('apx-grid-host', `apx-density-${this.opts.density}`);
   }
 }
 

@@ -143,12 +143,18 @@ describe('TypeSystem.formatValue', () => {
   });
 
   it('format currency đúng', () => {
-    expect(TypeSystem.formatValue(10000000, 'currency', { currency: 'VND' })).toBe('10.000.000 ₫');
+    // Intl có thể chèn NBSP (U+00A0) trước "₫" tuỳ phiên bản ICU → chuẩn hoá khoảng trắng
+    const out = TypeSystem.formatValue(10000000, 'currency', { currency: 'VND' }).replace(/\s/g, ' ');
+    expect(out).toBe('10.000.000 ₫');
   });
 
   it('format date đúng', () => {
-    const date = new Date('2024-01-15');
-    expect(TypeSystem.formatValue(date, 'date')).toBe('15/01/2024');
+    const date = new Date(2024, 0, 15);
+    // Không format → toLocaleDateString('vi-VN') (kết quả "15/1" hay "15/01" tuỳ ICU)
+    expect(TypeSystem.formatValue(date, 'date')).toBe(date.toLocaleDateString('vi-VN'));
+    expect(TypeSystem.formatValue(date, 'date', { format: 'dd/MM/yyyy' })).toBe('15/01/2024');
+    // Chuỗi "yyyy-MM-dd" hiểu là ngày local, không lệch ngày theo múi giờ
+    expect(TypeSystem.formatValue('2024-01-15', 'date', { format: 'dd/MM/yyyy' })).toBe('15/01/2024');
   });
 
   it('format boolean đúng', () => {
@@ -182,5 +188,50 @@ describe('TypeSystem.getOperators', () => {
   it('trả về operators đúng cho currency', () => {
     const ops = TypeSystem.getOperators(FieldTypes.CURRENCY);
     expect(ops.map(o => o.value)).toEqual(['=','!=','>','>=','<','<=','between']);
+  });
+});
+
+describe('TypeSystem.applyOperator - lọc kiểu ngày', () => {
+  it('> / < với chuỗi ISO (trước đây Number() → NaN → luôn false)', () => {
+    expect(TypeSystem.applyOperator('2024-05-01', '>', '2024-01-01', null, 'date')).toBe(true);
+    expect(TypeSystem.applyOperator('2024-05-01', '<', '2024-01-01', null, 'date')).toBe(false);
+    expect(TypeSystem.applyOperator('2024-05-01', '>', '2024-01-01')).toBe(true); // không truyền dataType
+  });
+
+  it('between tính trọn ngày cận trên', () => {
+    expect(TypeSystem.applyOperator('2024-05-01', 'between', '2024-01-01', '2024-12-31', 'date')).toBe(true);
+    expect(TypeSystem.applyOperator('2024-12-31T15:00:00', 'between', '2024-01-01', '2024-12-31', 'date')).toBe(true);
+    expect(TypeSystem.applyOperator('2025-01-01', 'between', '2024-01-01', '2024-12-31', 'date')).toBe(false);
+  });
+
+  it('= / != so theo ngày với dataType date', () => {
+    expect(TypeSystem.applyOperator('2024-05-01T08:30:00', '=', '2024-05-01', null, 'date')).toBe(true);
+    expect(TypeSystem.applyOperator('2024-05-02', '!=', '2024-05-01', null, 'date')).toBe(true);
+  });
+
+  it('chuỗi không phải số / ngày → false thay vì so NaN', () => {
+    expect(TypeSystem.applyOperator('abc', '>', 5, null, 'number')).toBe(false);
+  });
+});
+
+describe('TypeSystem.compare', () => {
+  it('sort đúng thứ tự tiếng Việt', () => {
+    expect(['Zed', 'Bình', 'Ánh', 'An'].sort(TypeSystem.compare)).toEqual(['An', 'Ánh', 'Bình', 'Zed']);
+  });
+  it('so số trong chuỗi tự nhiên', () => {
+    expect(['A10', 'A2'].sort(TypeSystem.compare)).toEqual(['A2', 'A10']);
+  });
+  it('số so số', () => {
+    expect([10, 9, 100].sort(TypeSystem.compare)).toEqual([9, 10, 100]);
+  });
+});
+
+describe('XSS escaping', () => {
+  it('esc escape dấu nháy đơn', () => {
+    expect(esc("a'b")).toBe('a&#39;b');
+  });
+  it('formatValue escape chuỗi ngày không hợp lệ', () => {
+    expect(TypeSystem.formatValue('<b>x</b>', 'date')).toBe('&lt;b&gt;x&lt;/b&gt;');
+    expect(TypeSystem.formatValue('<b>x</b>', 'datetime')).toBe('&lt;b&gt;x&lt;/b&gt;');
   });
 });

@@ -276,6 +276,17 @@ const grid = new ApexGrid('#grid', {
 });
 ```
 
+- `remoteOperations: true` — **server xử lý paging/sort/filter/search**. Mỗi lần đổi trang, sort, gõ ô lọc/tìm kiếm hoặc chọn filter popup, grid gọi lại API với:
+  - `skip`, `take` — vị trí và số dòng của trang
+  - `sort` — `[{ field, dir: 'asc'|'desc' }]`
+  - `filter` — `[{ field, op: 'contains', value }]` cho ô lọc text, `[{ field, op: 'anyof', value: [...] }]` cho filter popup
+  - `search` — từ khoá ô tìm kiếm toàn cục
+
+  (GET: gửi qua query string, `sort`/`filter` là JSON; POST: gửi trong body.) Server trả về `{ data: [...], totalCount: N }` — khai báo `dataField: 'data'`, `totalField: 'totalCount'` khi dùng `dataSource: { url, dataField, totalField }`. Pager dùng `totalCount` của server.
+  > Lưu ý: danh sách giá trị trong filter popup chỉ lấy từ trang đang hiển thị.
+- `remoteOperations: false` (mặc định) — coi dữ liệu server trả về là **toàn bộ** tập dữ liệu; paging/sort/filter làm ở client.
+- Response về muộn của request cũ (vd gõ tìm kiếm nhanh) tự động bị bỏ qua, không đè kết quả mới.
+
 ### State Persistence
 
 ```javascript
@@ -1248,6 +1259,13 @@ node build.js
 
 # Watch mode - tự động build khi file thay đổi
 node build.js --watch
+```
+
+### Chạy test
+
+```bash
+npm install   # cài vitest (chỉ cần 1 lần)
+npm test      # chạy tests/*.test.js
 ```
 
 ### Cấu trúc thư mục
