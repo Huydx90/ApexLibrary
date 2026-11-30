@@ -282,10 +282,25 @@ export class ApexGridModesMixin {
 
   hasChanges() { return !!this._batchChanges?.size; }
 
-  /** Danh sách dòng đã sửa (batch) */
+  /**
+   * Danh sách dòng đã sửa (batch): [{ key, data, values }]
+   *   data   — dòng đầy đủ hiện tại
+   *   values — dữ liệu sẽ gửi API: cả dòng, hoặc chỉ cột đã đổi (+ khoá)
+   *            khi sendOnlyChangedFields = true
+   */
   getChanges() {
     if (!this._batchChanges) return [];
-    return [...this._batchChanges.keys()].map(k => ({ key: k, data: this._findRow(k) })).filter(c => c.data);
+    return [...this._batchChanges.entries()].map(([k, { original }]) => {
+      const data = this._findRow(k);
+      if (!data) return null;
+      let values = data;
+      if (this.opts.sendOnlyChangedFields) {
+        values = {};
+        this._setField(values, this.opts.keyField, this._getField(data, this.opts.keyField));
+        Object.assign(values, this._diffRow(original, data));
+      }
+      return { key: k, data, values };
+    }).filter(Boolean);
   }
 
   /**
@@ -300,25 +315,26 @@ export class ApexGridModesMixin {
     if (this._state.editingKey !== null) this._commitCellEdit();
     const changes = this.getChanges();
     if (!changes.length) return Promise.resolve([]);
-    const rows = changes.map(c => c.data);
+    const rows   = changes.map(c => c.data);     // dòng đầy đủ (giữ trên grid)
+    const values = changes.map(c => c.values);   // gửi API (theo sendOnlyChangedFields)
     const editAjax = this.opts.editAjax;
 
     let run;
     if (this._ds?.hasStore?.()) {
-      run = () => Promise.all(changes.map(c => this._ds.updateRemote(c.key, c.data)));
+      run = () => Promise.all(changes.map(c => this._ds.updateRemote(c.key, c.values)));
     } else if (editAjax?.updateUrl) {
       run = () => Promise.all(changes.map(c => {
-        const url = typeof editAjax.updateUrl === 'function' ? editAjax.updateUrl(c.data) : `${editAjax.updateUrl}/${c.key}`;
+        const url = typeof editAjax.updateUrl === 'function' ? editAjax.updateUrl(c.values, c.data) : `${editAjax.updateUrl}/${c.key}`;
         return fetch(url, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json', ...editAjax.headers },
-          body: JSON.stringify(c.data),
-        }).then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json().catch(() => c.data); });
+          body: JSON.stringify(c.values),
+        }).then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json().catch(() => c.values); });
       }));
     } else if (typeof this.opts.onRowsSaved === 'function') {
-      run = () => this.opts.onRowsSaved(rows, 'update');
+      run = () => this.opts.onRowsSaved(values, 'update');
     } else {
-      run = () => Promise.all(rows.map(r => this.opts.onRowSaved?.(r, 'update')));
+      run = () => Promise.all(values.map(v => this.opts.onRowSaved?.(v, 'update')));
     }
 
     this._setLoading(true, this.opts.lang.saving || null);

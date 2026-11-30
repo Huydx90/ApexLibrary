@@ -7448,28 +7448,32 @@ class ApexGridEditingMixin {
     const buf = this._state.editBuffer;
     if (!buf) return;
     this._normalizeBeforeSave(buf);
-    
+
+    const { payload, hasChanges } = this._buildUpdatePayload(key, buf);
+    if (!hasChanges) { this._closeEditForm(); this._renderBody(); return; }
+
     const editAjax = this.opts.editAjax;
     if (!editAjax?.updateUrl) {
-      this._commitEdit(buf);  // onRowSaved already called in _commitEdit
+      this._commitEdit(buf, payload);  // onRowSaved already called in _commitEdit
       this._closeEditForm();
       return;
     }
 
     const url = typeof editAjax.updateUrl === 'function'
-      ? editAjax.updateUrl(buf) : `${editAjax.updateUrl}/${key}`;
+      ? editAjax.updateUrl(payload, buf) : `${editAjax.updateUrl}/${key}`;
 
     this._setLoading(true);
     fetch(url, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json', ...editAjax.headers },
-      body: JSON.stringify(buf),
+      body: JSON.stringify(payload),
     })
-      .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json().catch(() => buf); })
+      .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json().catch(() => null); })
       .then(updated => {
-        this._commitEdit(updated || buf);  // onRowSaved already called in _commitEdit
+        const full = this._mergeServerRow(buf, updated);
+        this._commitEdit(full);  // onRowSaved already called in _commitEdit
         this._closeEditForm();
-        editAjax.onSuccess?.('update', updated);
+        editAjax.onSuccess?.('update', updated ?? full);
       })
       .catch(err => { editAjax.onError?.('update', err); this.opts.onError?.(err); })
       .finally(() => this._setLoading(false));
@@ -7496,51 +7500,20 @@ class ApexGridEditingMixin {
     if (this._isBatchMode()) return this._stageBatchEdit(key);
     const editAjax = this.opts.editAjax;
     
-    // Build payload: send only changed fields if sendOnlyChangedFields is enabled
-    // This applies to both AJAX and callback modes
-    let payload = buf;
-    if (this.opts.sendOnlyChangedFields && key !== null) {
-      const original = this._state.allData.find(r => 
-        String(this._getField(r, this.opts.keyField)) === String(key)
-      );
-      if (original) {
-        payload = {};
-        // Always include key field
-        payload[this.opts.keyField] = key;
-        // Only include changed fields
-        this._cols.forEach(col => {
-          const field = col.field;
-          const newVal = this._getField(buf, field);
-          const oldVal = this._getField(original, field);
-          
-          // Compare arrays by value, not reference
-          let isChanged = false;
-          if (Array.isArray(newVal) && Array.isArray(oldVal)) {
-            // Compare arrays by value
-            if (newVal.length !== oldVal.length || 
-                newVal.some((v, i) => v !== oldVal[i])) {
-              isChanged = true;
-            }
-          } else if (newVal !== oldVal) {
-            isChanged = true;
-          }
-          
-          if (isChanged) {
-            payload[field] = newVal;
-          }
-        });
-      }
-    }
-    
+    // sendOnlyChangedFields: chỉ gửi cột đã đổi (+ khoá) cho API — giống
+    // DevExpress (onRowUpdating.newData / CustomStore.update(key, values)).
+    // Grid vẫn giữ dòng ĐẦY ĐỦ để hiển thị.
+    const { payload, hasChanges } = this._buildUpdatePayload(key, buf);
+    if (!hasChanges) { this._cancelEdit(); return; }   // không đổi gì → không gọi API
+
     if (!editAjax?.updateUrl) {
-      // Non-AJAX mode: call onRowSaved callback
-      // Loading will be handled by the callback's AJAX call
-      this._commitEdit(payload);
+      // Non-AJAX mode: CustomStore.update(key, payload) hoặc onRowSaved(payload)
+      this._commitEdit(buf, payload);
       return;
     }
 
     const url = typeof editAjax.updateUrl === 'function'
-      ? editAjax.updateUrl(payload) : `${editAjax.updateUrl}/${key}`;
+      ? editAjax.updateUrl(payload, buf) : `${editAjax.updateUrl}/${key}`;
 
     this._setLoading(true);
     fetch(url, {
@@ -7548,16 +7521,81 @@ class ApexGridEditingMixin {
       headers: { 'Content-Type': 'application/json', ...editAjax.headers },
       body: JSON.stringify(payload),
     })
-      .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json().catch(() => buf); })
+      .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json().catch(() => null); })
       .then(updated => {
-        this._commitEdit(updated || buf);  // onRowSaved already called in _commitEdit
-        editAjax.onSuccess?.('update', updated);
+        const full = this._mergeServerRow(buf, updated);
+        this._commitEdit(full);  // onRowSaved already called in _commitEdit
+        editAjax.onSuccess?.('update', updated ?? full);
       })
       .catch(err => { editAjax.onError?.('update', err); this.opts.onError?.(err); })
       .finally(() => this._setLoading(false));
   }
 
-  _commitEdit(updated) {
+  /**
+   * Dữ liệu gửi cho API khi cập nhật dòng `key` có giá trị mới `full`.
+   * sendOnlyChangedFields=false → cả dòng. true → { [keyField]: key, ...cột đã đổi }.
+   * hasChanges=false khi bật option mà không cột nào đổi.
+   */
+  _buildUpdatePayload(key, full) {
+    if (!this.opts.sendOnlyChangedFields || key === null || key === undefined) {
+      return { payload: full, hasChanges: true };
+    }
+    const original = this._findRow(key);
+    if (!original) return { payload: full, hasChanges: true };
+    const diff = this._diffRow(original, full);
+    const payload = {};
+    this._setField(payload, this.opts.keyField, this._getField(full, this.opts.keyField) ?? key);
+    Object.assign(payload, diff);
+    return { payload, hasChanges: Object.keys(diff).length > 0 };
+  }
+
+  /** Các field (cấp 1) của `updated` khác `original` */
+  _diffRow(original, updated) {
+    const diff = {};
+    Object.keys(updated || {}).forEach(k => {
+      if (k === this.opts.keyField) return;
+      if (!this._valuesEqual(original?.[k], updated[k])) diff[k] = updated[k];
+    });
+    return diff;
+  }
+
+  /**
+   * So sánh giá trị cũ / mới của 1 field. Nới lỏng kiểu cho giá trị đơn
+   * (select trả "1" cho id số 1), coi null / undefined / '' là như nhau,
+   * so sánh sâu mảng & object, Date theo thời điểm.
+   */
+  _valuesEqual(a, b) {
+    if (a === b) return true;
+    const empty = v => v === null || v === undefined || v === '';
+    if (empty(a) || empty(b)) return empty(a) && empty(b);
+    if (Array.isArray(a) || Array.isArray(b)) {
+      return Array.isArray(a) && Array.isArray(b) && a.length === b.length
+        && a.every((v, i) => this._valuesEqual(v, b[i]));
+    }
+    if (a instanceof Date || b instanceof Date) {
+      return new Date(a).getTime() === new Date(b).getTime();
+    }
+    if (typeof a === 'object' || typeof b === 'object') {
+      if (typeof a !== 'object' || typeof b !== 'object') return false;
+      const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+      return [...keys].every(k => this._valuesEqual(a[k], b[k]));
+    }
+    return String(a) === String(b);
+  }
+
+  /** Gộp response của server (có thể chỉ là 1 phần dòng) vào dòng đầy đủ */
+  _mergeServerRow(full, response) {
+    return (response && typeof response === 'object' && !Array.isArray(response))
+      ? { ...full, ...response }
+      : full;
+  }
+
+  /**
+   * @param updated  dòng ĐẦY ĐỦ sau khi sửa — lưu vào grid
+   * @param payload  dữ liệu gửi cho CustomStore.update / onRowSaved
+   *                 (mặc định = updated; chỉ cột đã đổi khi sendOnlyChangedFields)
+   */
+  _commitEdit(updated, payload = updated) {
     const key = this._getField(updated, this.opts.keyField);
     const idx = this._state.allData.findIndex(r =>
       String(this._getField(r, this.opts.keyField)) === String(key)
@@ -7578,14 +7616,18 @@ class ApexGridEditingMixin {
     // notification hook (e.g. to show a toast) when a store is used.
     if (this._ds?.hasStore?.()) {
       this._runUserCallback(
-        () => this._ds.updateRemote(key, updated),
+        () => this._ds.updateRemote(key, payload),
         (resolved) => {
-          const saved = (resolved && typeof resolved === 'object') ? resolved : updated;
+          const saved = this._mergeServerRow(updated, resolved);
+          if (saved !== updated && idx !== -1) {
+            this._state.allData[idx] = saved;
+            this._applyAndRender();
+          }
           this.opts.onRowSaved?.(saved, 'update');
         }
       );
     } else {
-      this._runUserCallback(() => this.opts.onRowSaved?.(updated, 'update'));
+      this._runUserCallback(() => this.opts.onRowSaved?.(payload, 'update'));
     }
   }
 
@@ -8652,10 +8694,25 @@ class ApexGridModesMixin {
 
   hasChanges() { return !!this._batchChanges?.size; }
 
-  /** Danh sách dòng đã sửa (batch) */
+  /**
+   * Danh sách dòng đã sửa (batch): [{ key, data, values }]
+   *   data   — dòng đầy đủ hiện tại
+   *   values — dữ liệu sẽ gửi API: cả dòng, hoặc chỉ cột đã đổi (+ khoá)
+   *            khi sendOnlyChangedFields = true
+   */
   getChanges() {
     if (!this._batchChanges) return [];
-    return [...this._batchChanges.keys()].map(k => ({ key: k, data: this._findRow(k) })).filter(c => c.data);
+    return [...this._batchChanges.entries()].map(([k, { original }]) => {
+      const data = this._findRow(k);
+      if (!data) return null;
+      let values = data;
+      if (this.opts.sendOnlyChangedFields) {
+        values = {};
+        this._setField(values, this.opts.keyField, this._getField(data, this.opts.keyField));
+        Object.assign(values, this._diffRow(original, data));
+      }
+      return { key: k, data, values };
+    }).filter(Boolean);
   }
 
   /**
@@ -8670,25 +8727,26 @@ class ApexGridModesMixin {
     if (this._state.editingKey !== null) this._commitCellEdit();
     const changes = this.getChanges();
     if (!changes.length) return Promise.resolve([]);
-    const rows = changes.map(c => c.data);
+    const rows   = changes.map(c => c.data);     // dòng đầy đủ (giữ trên grid)
+    const values = changes.map(c => c.values);   // gửi API (theo sendOnlyChangedFields)
     const editAjax = this.opts.editAjax;
 
     let run;
     if (this._ds?.hasStore?.()) {
-      run = () => Promise.all(changes.map(c => this._ds.updateRemote(c.key, c.data)));
+      run = () => Promise.all(changes.map(c => this._ds.updateRemote(c.key, c.values)));
     } else if (editAjax?.updateUrl) {
       run = () => Promise.all(changes.map(c => {
-        const url = typeof editAjax.updateUrl === 'function' ? editAjax.updateUrl(c.data) : `${editAjax.updateUrl}/${c.key}`;
+        const url = typeof editAjax.updateUrl === 'function' ? editAjax.updateUrl(c.values, c.data) : `${editAjax.updateUrl}/${c.key}`;
         return fetch(url, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json', ...editAjax.headers },
-          body: JSON.stringify(c.data),
-        }).then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json().catch(() => c.data); });
+          body: JSON.stringify(c.values),
+        }).then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json().catch(() => c.values); });
       }));
     } else if (typeof this.opts.onRowsSaved === 'function') {
-      run = () => this.opts.onRowsSaved(rows, 'update');
+      run = () => this.opts.onRowsSaved(values, 'update');
     } else {
-      run = () => Promise.all(rows.map(r => this.opts.onRowSaved?.(r, 'update')));
+      run = () => Promise.all(values.map(v => this.opts.onRowSaved?.(v, 'update')));
     }
 
     this._setLoading(true, this.opts.lang.saving || null);
@@ -9117,6 +9175,11 @@ class ApexGrid {
       // 'cell'  — bấm vào ô để sửa ô đó; Enter/bấm ra ngoài lưu ngay, Esc huỷ
       // 'batch' — như 'cell' nhưng gom thay đổi, bấm "Lưu thay đổi" (saveChanges())
       editMode:         'row',     // 'row' | 'cell' | 'batch'
+      // true → khi cập nhật, chỉ gửi cột ĐÃ ĐỔI (+ khoá) cho API: editAjax
+      // (PUT body), CustomStore.update(key, values), onRowSaved / onRowsSaved
+      // (khi chúng là nơi gọi API). Grid vẫn giữ dòng đầy đủ. Không cột nào
+      // đổi → không gọi API. Giống DevExpress (onRowUpdating.newData).
+      sendOnlyChangedFields: false,
       editType:         'inline',  // 'inline' | 'form' - form shows edit dialog
 
       // Layout

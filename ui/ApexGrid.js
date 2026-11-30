@@ -283,6 +283,11 @@ export class ApexGrid {
       // 'cell'  — bấm vào ô để sửa ô đó; Enter/bấm ra ngoài lưu ngay, Esc huỷ
       // 'batch' — như 'cell' nhưng gom thay đổi, bấm "Lưu thay đổi" (saveChanges())
       editMode:         'row',     // 'row' | 'cell' | 'batch'
+      // true → khi cập nhật, chỉ gửi cột ĐÃ ĐỔI (+ khoá) cho API: editAjax
+      // (PUT body), CustomStore.update(key, values), onRowSaved / onRowsSaved
+      // (khi chúng là nơi gọi API). Grid vẫn giữ dòng đầy đủ. Không cột nào
+      // đổi → không gọi API. Giống DevExpress (onRowUpdating.newData).
+      sendOnlyChangedFields: false,
       editType:         'inline',  // 'inline' | 'form' - form shows edit dialog
 
       // Layout

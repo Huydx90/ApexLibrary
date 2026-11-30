@@ -149,6 +149,7 @@ const grid = new ApexGrid('#gridContainer', {
 | `density` | string | `'normal'` | Mật độ: compact, normal, comfortable |
 | `stateStoreKey` | string | `null` | Key lưu state vào localStorage |
 | `editMode` | string | `'row'` | Chế độ sửa: `row`, `cell`, `batch` — xem [Chế độ nâng cao](#chế-độ-nâng-cao) |
+| `sendOnlyChangedFields` | boolean | `false` | Khi cập nhật, chỉ gửi cột đã đổi (+ khoá) cho API — xem [Chỉ gửi cột đã đổi](#chỉ-gửi-cột-đã-đổi--sendonlychangedfields) |
 | `remoteOperations` | boolean | `false` | Server xử lý paging/sort/filter — xem [Remote DataSource](#remote-datasource) |
 | `virtualScrolling` | boolean | `false` | Chỉ render dòng trong vùng nhìn thấy (local data, cần `height`) |
 | `virtualBuffer` | number | `10` | Số dòng đệm trên/dưới khi `virtualScrolling` |
@@ -249,6 +250,32 @@ grid.cancelChanges();  // khôi phục dữ liệu gốc
 ```
 
 Thứ tự gửi khi `saveChanges()`: `dataSource.store.update` (từng dòng) → `editAjax.updateUrl` (PUT từng dòng) → `onRowsSaved(rows, 'update')` → `onRowSaved(row, 'update')` từng dòng. Lỗi → giữ nguyên thay đổi để lưu lại. Thêm mới / xoá dòng vẫn thực hiện ngay như chế độ `row`.
+
+#### Chỉ gửi cột đã đổi — `sendOnlyChangedFields`
+
+Giống DevExpress (`onRowUpdating.newData`, `CustomStore.update(key, values)`): khi bật, lúc cập nhật dòng grid chỉ gửi **các cột có giá trị thay đổi** kèm khoá, thay vì cả dòng. Grid vẫn giữ và hiển thị dòng đầy đủ.
+
+```javascript
+new ApexGrid('#grid', {
+  keyField: 'id',
+  sendOnlyChangedFields: true,      // false (mặc định) = gửi cả dòng
+  onRowSaved: (data, action) => {   // action === 'update' → data = { id: 5, salary: 32000000 }
+    return fetch(`/api/employees/${data.id}`, { method: 'PATCH', body: JSON.stringify(data) });
+  },
+});
+```
+
+| Cách lưu | Nhận gì khi bật option |
+|---|---|
+| `onRowSaved(data, 'update')` (không có store / editAjax) | `{ [keyField], ...cột đã đổi }` |
+| `dataSource: { store }` → `store.update(key, values)` | `values` = `{ [keyField], ...cột đã đổi }`; response (nếu là object) được gộp vào dòng |
+| `editAjax.updateUrl` | Body PUT = `{ [keyField], ...cột đã đổi }`; `updateUrl` dạng hàm nhận `(payload, dòngĐầyĐủ)` |
+| `editMode: 'batch'` | `onRowsSaved(values[], 'update')`, `store.update`, PUT — mỗi phần tử chỉ chứa cột đã đổi; `getChanges()` trả `{ key, data, values }` |
+
+- Áp dụng cho mọi chế độ sửa: inline (`row`), `cell`, `batch` và form dialog (`editType: 'form'`).
+- Không cột nào đổi → **không gọi API**, chỉ đóng chế độ sửa.
+- So sánh: `null` / `undefined` / `''` coi như nhau; số và chuỗi cùng giá trị coi như nhau (ô `<select>` trả `"1"` cho id `1`); mảng / object so sánh sâu. So theo field cấp 1 — field lồng (`address.city`) đổi thì gửi cả object `address`.
+- Khi có `store` hoặc `editAjax`, `onRowSaved` vẫn được gọi sau khi lưu xong với **dòng đầy đủ** (dùng để báo toast...).
 
 #### Kéo-thả dòng — `allowRowDrag: true`
 
