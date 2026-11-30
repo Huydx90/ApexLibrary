@@ -7,7 +7,8 @@
     "build": "node build.js",
     "test": "vitest run",
     "test:ui": "playwright test",
-    "test:ui:report": "playwright show-report"
+    "test:ui:report": "playwright show-report",
+    "ci": "node scripts/ci.cjs"
   },
   "devDependencies": {
     "@playwright/test": "^1.63.0",

@@ -1,9 +1,12 @@
 name: Tests
 
+# Chỉ chạy khi bấm tay (tab Actions → Tests → Run workflow).
+# CI chạy ở máy local bằng: npm run ci (scripts/ci.cjs — cùng các bước dưới đây).
+# Muốn GitHub tự chạy lại khi push / pull request, thêm:
+#   push:
+#     branches: [main]
+#   pull_request:
 on:
-  push:
-    branches: [main]
-  pull_request:
   workflow_dispatch:
 
 concurrency:
