@@ -1,94 +1,123 @@
 /**
- * Unit tests cho keyword parser của AIParser (không gọi API)
+ * Unit tests cho AIParser — lớp tích hợp model AI (không gọi mạng thật:
+ * dùng transport giả).
  */
-import { describe, it, expect } from 'vitest';
-import { AIParser } from '../ui/AIParser.js';
+import { describe, it, expect, vi } from 'vitest';
+import { AIParser, defaultSystemPrompt } from '../ui/AIParser.js';
 
-const parser = new AIParser({
-  fields: [
-    { field: 'name',     label: 'Họ tên',    dataType: 'string' },
-    { field: 'salary',   label: 'Lương',     dataType: 'number' },
-    { field: 'dept',     label: 'Phòng ban', dataType: 'string' },
-    { field: 'active',   label: 'Hoạt động', dataType: 'boolean' },
-    { field: 'score',    label: 'Điểm',      dataType: 'number' },
-    { field: 'joinDate', label: 'Ngày vào',  dataType: 'date' },
-  ],
+const fields = [
+  { field: 'name',     label: 'Họ tên',    dataType: 'string' },
+  { field: 'salary',   label: 'Lương',     dataType: 'number' },
+  { field: 'active',   label: 'Hoạt động', dataType: 'boolean' },
+  { field: 'joinDate', label: 'Ngày vào',  dataType: 'date' },
+  { field: 'level',    label: 'Cấp độ',    dataType: 'enum', values: ['junior', 'senior'] },
+];
+
+/** Parser với transport trả về `reply` (và ghi lại request đã gửi) */
+const withReply = (reply, extra = {}) => {
+  const transport = vi.fn(async () => reply);
+  return { parser: new AIParser({ fields, transport, ...extra }), transport };
+};
+
+describe('AIParser — gửi request', () => {
+  it('chưa cấu hình apiUrl/transport → ném lỗi rõ ràng', async () => {
+    await expect(new AIParser({ fields }).parse('lương trên 30 triệu')).rejects.toThrow(/chưa được cấu hình/);
+  });
+
+  it('câu rỗng → filter rỗng, không gọi model', async () => {
+    const { parser, transport } = withReply('{}');
+    expect(await parser.parse('   ')).toEqual({ logic: 'and', rules: [] });
+    expect(transport).not.toHaveBeenCalled();
+  });
+
+  it('request gồm model, system prompt dựng từ fields, câu của người dùng', async () => {
+    const { parser, transport } = withReply({ logic: 'and', rules: [] });
+    await parser.parse('lương trên 30 triệu');
+    const req = transport.mock.calls[0][0];
+    expect(req.model).toBe('claude-opus-5-5');
+    expect(req.messages).toEqual([{ role: 'user', content: 'lương trên 30 triệu' }]);
+    expect(req.system).toContain('"salary"');
+    expect(req.system).toContain('"junior", "senior"');      // values của enum
+  });
+
+  it('systemPrompt tuỳ biến (string hoặc hàm)', () => {
+    expect(new AIParser({ fields, systemPrompt: 'X' }).buildRequest('q').system).toBe('X');
+    expect(new AIParser({ fields, systemPrompt: f => `n=${f.length}` }).buildRequest('q').system).toBe('n=5');
+    expect(defaultSystemPrompt(fields)).toContain('Hôm nay là');
+  });
+
+  it('apiUrl: POST JSON tới backend kèm headers', async () => {
+    const fetch = vi.fn(async () => ({ ok: true, json: async () => ({ text: '{"logic":"and","rules":[]}' }) }));
+    vi.stubGlobal('fetch', fetch);
+    await new AIParser({ fields, apiUrl: '/api/ai', headers: { 'X-CSRF': 't' } }).parse('abc');
+    const [url, init] = fetch.mock.calls[0];
+    expect(url).toBe('/api/ai');
+    expect(init.method).toBe('POST');
+    expect(init.headers['X-CSRF']).toBe('t');
+    expect(JSON.parse(init.body).messages[0].content).toBe('abc');
+    vi.unstubAllGlobals();
+  });
 });
-const parse = q => parser.parse(q);
 
-describe('AIParser keyword - tách điều kiện bằng "và"', () => {
-  it('"lương trên 30 triệu và active" → 2 rule (trước đây mất điều kiện active)', async () => {
-    expect(await parse('lương trên 30 triệu và active')).toEqual({
+describe('AIParser — đọc response', () => {
+  const filter = { logic: 'and', rules: [{ field: 'salary', op: '>', value: 30000000 }] };
+  it.each([
+    ['FilterGroup trực tiếp', filter],
+    ['{ text }', { text: JSON.stringify(filter) }],
+    ['Message { content: [...] }', { content: [{ type: 'text', text: JSON.stringify(filter) }] }],
+    ['chuỗi JSON bọc markdown', '```json\n' + JSON.stringify(filter) + '\n```'],
+  ])('%s', async (_, reply) => {
+    expect(await withReply(reply).parser.parse('q')).toEqual(filter);
+  });
+
+  it('response không có JSON → lỗi', async () => {
+    await expect(withReply('xin lỗi, tôi không hiểu').parser.parse('q')).rejects.toThrow(/JSON/);
+  });
+});
+
+describe('AIParser — kiểm tra kết quả model theo fields', () => {
+  it('bỏ cột / toán tử không tồn tại, ép kiểu giá trị', async () => {
+    const { parser } = withReply({
+      logic: 'AND',
+      rules: [
+        { field: 'salary', op: '>', value: '30000000' },          // chuỗi số → số
+        { field: 'active', op: '=', value: 'true' },              // → boolean
+        { field: 'unknown', op: '=', value: 1 },                  // cột không có → bỏ
+        { field: 'name', op: 'like', value: 'A' },                // toán tử lạ → bỏ
+        { field: 'salary', op: 'between', value: ['1', '2'] },
+        { field: 'level', op: 'anyof', value: 'senior' },         // → mảng
+        { field: 'joinDate', op: 'isblank', value: 'x' },         // bỏ value
+      ],
+    });
+    const r = await parser.parse('q');
+    expect(r).toEqual({
       logic: 'and',
       rules: [
         { field: 'salary', op: '>', value: 30000000 },
         { field: 'active', op: '=', value: true },
+        { field: 'salary', op: 'between', value: [1, 2] },
+        { field: 'level', op: 'anyof', value: ['senior'] },
+        { field: 'joinDate', op: 'isblank' },
       ],
     });
+    expect(r.dropped.map(d => d.reason)).toEqual(['unknown field', 'unknown op']);
   });
 
-  it('"lương tối thiểu 15 triệu và điểm tối đa 70"', async () => {
-    expect((await parse('lương tối thiểu 15 triệu và điểm tối đa 70')).rules).toEqual([
-      { field: 'salary', op: '>=', value: 15000000 },
-      { field: 'score', op: '<=', value: 70 },
-    ]);
+  it('giữ nhóm lồng nhau', async () => {
+    const nested = { logic: 'or', rules: [
+      { field: 'active', op: '=', value: false },
+      { logic: 'and', rules: [{ field: 'salary', op: '>=', value: 1 }, { field: 'name', op: 'contains', value: 'An' }] },
+    ] };
+    expect(await withReply(nested).parser.parse('q')).toEqual(nested);
   });
 });
 
-describe('AIParser keyword - cột boolean', () => {
-  it.each([
-    ['lương trên 30 triệu và không active', false],
-    ['lương trên 30 triệu và inactive', false],
-    ['không hoạt động', false],
-    ['đang hoạt động', true],
-    ['active', true],
-  ])('%s → active = %s', async (q, expected) => {
-    const rule = (await parse(q)).rules.find(r => r.field === 'active');
-    expect(rule).toEqual({ field: 'active', op: '=', value: expected });
-  });
-
-  it('boolean luôn dùng "=" kể cả khi câu có "từ...đến"', async () => {
-    const r = await parse('lương từ 20 triệu đến 50 triệu và active');
-    expect(r.rules).toContainEqual({ field: 'active', op: '=', value: true });
-    expect(r.rules).toContainEqual({ field: 'salary', op: 'between', value: [20000000, 50000000] });
-  });
-});
-
-describe('AIParser keyword - "hoặc"', () => {
-  it('"lớn hơn hoặc bằng" là toán tử, không phải OR', async () => {
-    expect(await parse('điểm lớn hơn hoặc bằng 80 và đang hoạt động')).toEqual({
-      logic: 'and',
-      rules: [
-        { field: 'score', op: '>=', value: 80 },
-        { field: 'active', op: '=', value: true },
-      ],
-    });
-  });
-
-  it('nhiều giá trị cùng cột → anyof', async () => {
-    expect(await parse('phòng ban Kinh doanh hoặc Kỹ thuật và active')).toEqual({
-      logic: 'and',
-      rules: [
-        { field: 'dept', op: 'anyof', value: ['Kinh doanh', 'Kỹ thuật'] },
-        { field: 'active', op: '=', value: true },
-      ],
-    });
-  });
-
-  it('hai cột khác nhau nối bằng "hoặc" → logic or', async () => {
-    expect(await parse('lương dưới 10 triệu hoặc không active')).toEqual({
-      logic: 'or',
-      rules: [
-        { field: 'salary', op: '<', value: 10000000 },
-        { field: 'active', op: '=', value: false },
-      ],
-    });
-  });
-});
-
-describe('AIParser keyword - cột ngày', () => {
-  it('"sau" / "trước" đứng một mình', async () => {
-    expect((await parse('ngày vào sau 01/01/2023')).rules).toEqual([{ field: 'joinDate', op: '>', value: '2023-01-01' }]);
-    expect((await parse('ngày vào trước 31/12/2022')).rules).toEqual([{ field: 'joinDate', op: '<', value: '2022-12-31' }]);
+describe('AIParser — fallback', () => {
+  it('model lỗi → gọi fallback(prompt, error), kết quả cũng được kiểm tra', async () => {
+    const fallback = vi.fn(async () => ({ rules: [{ field: 'name', op: 'contains', value: 'x' }, { field: 'zzz', op: '=', value: 1 }] }));
+    const parser = new AIParser({ fields, transport: async () => { throw new Error('down'); }, fallback });
+    expect(await parser.parse('x')).toEqual({ logic: 'and', rules: [{ field: 'name', op: 'contains', value: 'x' }] });
+    expect(fallback.mock.calls[0][0]).toBe('x');
+    expect(fallback.mock.calls[0][1].message).toBe('down');
   });
 });

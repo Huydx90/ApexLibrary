@@ -274,7 +274,10 @@ const row = grid._findRow(1);  // Tìm row theo key
 // Gán dữ liệu mới
 grid.setData(newDataArray);
 
-// Xóa filters
+// Áp dụng FilterGroup (từ QueryBuilder / AIParser) — xem mục grid.applyFilter
+grid.applyFilter({ logic: 'and', rules: [{ field: 'salary', op: '>', value: 30e6 }] });
+
+// Xóa filters (gồm cả bộ lọc applyFilter)
 grid.clearFilters();
 
 // Xuất CSV
@@ -1021,7 +1024,13 @@ await ExcelExporter.export({
 
 ## 🤖 AIParser & AISearchBar
 
-Tìm kiếm bằng ngôn ngữ tự nhiên.
+Chuyển câu lệnh ngôn ngữ tự nhiên thành `FilterGroup` (`{ logic, rules }`) — cùng định dạng với `QueryBuilder` — bằng **model AI do bạn cấu hình**.
+
+AIParser **không** tự đoán câu bằng từ khoá: thư viện không biết nghiệp vụ của bạn, mọi bộ luật cứng đều sai ở đâu đó. AIParser chỉ là lớp tích hợp:
+
+1. dựng prompt từ danh sách cột (`fields`) — thay được bằng `systemPrompt`
+2. gửi request tới backend của bạn (`apiUrl`) hoặc qua hàm `transport` tuỳ ý
+3. kiểm tra kết quả model trả về theo `fields`: bỏ cột / toán tử không tồn tại, ép kiểu giá trị (số, boolean, mảng cho `between`/`anyof`) trước khi đưa cho grid
 
 ### AIParser
 
@@ -1030,34 +1039,40 @@ const { AIParser } = ApexGridV2;
 
 const parser = new AIParser({
   fields: [
-    { field: 'name', label: 'họ tên', dataType: 'string' },
-    { field: 'salary', label: 'lương', dataType: 'currency' },
-    { field: 'level', label: 'cấp độ', dataType: 'string' }
+    { field: 'name',   label: 'Họ tên', dataType: 'string' },
+    { field: 'salary', label: 'Lương',  dataType: 'currency' },
+    { field: 'level',  label: 'Cấp độ', dataType: 'enum', values: ['junior', 'senior'] },
+    { field: 'dept',   label: 'Phòng ban', dataType: 'number',
+      description: '1=Kỹ thuật, 2=Kinh doanh, 3=HR' },   // gợi ý thêm cho model
   ],
-  useAPI: false  // true để phân tích bằng Claude (cần apiUrl — xem bên dưới)
+  apiUrl: '/api/ai-filter',                   // endpoint backend của bạn
+  headers: { 'X-CSRF-TOKEN': csrfToken },      // tuỳ chọn
 });
 
-// Parse câu lệnh
-const filter = await parser.parse('lương trên 30 triệu và senior');
-// Result: { logic: 'and', rules: [{ field: 'salary', op: '>=', value: 30000000 }, ...] }
+const filter = await parser.parse('lương trên 30 triệu và phòng kỹ thuật');
+// → { logic: 'and', rules: [{ field: 'salary', op: '>', value: 30000000 },
+//                           { field: 'dept', op: '=', value: 1 }] }
+grid.applyFilter(filter);   // hoặc queryBuilder.setValue(filter)
 ```
 
-#### Dùng Claude qua backend (`useAPI: true`)
+| Option | Mô tả |
+|--------|-------|
+| `fields` | `[{ field, label, dataType, values?, description? }]` — mô tả cột cho model và để kiểm tra kết quả |
+| `apiUrl` | Endpoint backend. AIParser gửi `POST` body `{ model, max_tokens, system, messages }` |
+| `headers` | Header thêm cho request tới `apiUrl` |
+| `transport` | `async (request) => response` — tự gửi request thay cho `apiUrl` (axios, SignalR, SDK nội bộ...) |
+| `model` | Tên model gửi kèm cho backend (mặc định `'claude-opus-5-5'`; backend có thể bỏ qua) |
+| `maxTokens` | Mặc định `1024` |
+| `systemPrompt` | `string` hoặc `(fields) => string` — thay prompt mặc định (thêm thuật ngữ, ví dụ theo nghiệp vụ) |
+| `fallback` | `async (prompt, error) => FilterGroup` — dùng khi gọi model lỗi. Không khai báo → `parse()` ném lỗi |
 
-Trình duyệt **không** gọi thẳng `api.anthropic.com` (phải nhúng API key vào frontend → lộ key, và bị chặn CORS). AIParser gửi request tới endpoint backend của bạn; backend giữ API key và gọi Claude bằng SDK chính thức.
+Response chấp nhận: nguyên `Message` của Claude (`{ content: [...] }`), `{ text: '...' }`, chuỗi JSON (kể cả bọc ` ```json `), hoặc chính `FilterGroup`.
 
-```javascript
-const parser = new AIParser({
-  fields: [...],
-  useAPI: true,
-  apiUrl: '/api/ai-filter',                    // endpoint backend của bạn
-  headers: { 'X-CSRF-TOKEN': csrfToken },       // tuỳ chọn
-});
-```
+Methods: `parse(prompt)`, `buildRequest(prompt)` (xem request sẽ gửi — tiện debug), `getSystemPrompt()`, `validate(filterGroup)`, `isConfigured()`. Kết quả `parse()` có thuộc tính `dropped` (không enumerable) liệt kê các rule model trả về nhưng bị bỏ.
 
-AIParser gửi `POST apiUrl` với body `{ model, max_tokens, system, messages }` và chấp nhận response là nguyên `Message` của Claude (`{ content: [...] }`) hoặc gọn `{ text: '...' }`. Backend lỗi hoặc chưa cấu hình `apiUrl` → tự động dùng keyword parser.
+#### Backend mẫu (Node.js + `@anthropic-ai/sdk`)
 
-Ví dụ backend Node.js (Express + `@anthropic-ai/sdk`, API key đọc từ biến môi trường `ANTHROPIC_API_KEY`):
+Trình duyệt **không** gọi thẳng API của nhà cung cấp AI (phải nhúng API key vào frontend → lộ key). Backend giữ key (đọc từ biến môi trường `ANTHROPIC_API_KEY`) và chuyển tiếp:
 
 ```javascript
 import express from 'express';
@@ -1090,24 +1105,34 @@ app.post('/api/ai-filter', async (req, res) => {
 });
 ```
 
-> Backend nên xác thực người dùng và giới hạn tần suất gọi trước khi chuyển tiếp tới Claude. Nếu không muốn tin `system` từ client, hãy dựng system prompt ngay trên server.
+> Backend nên xác thực người dùng và giới hạn tần suất gọi. Nếu không muốn tin `system` từ client, dựng system prompt ngay trên server.
 
 ### AISearchBar
 
 ```javascript
-const { AISearchBar, AIParser } = ApexGridV2;
+const { AISearchBar } = ApexGridV2;
 
-const parser = new AIParser({ fields: [...] });
-
-const searchBar = new AISearchBar('#searchContainer', {
-  parser: parser,
-  placeholder: '🤖 Tìm kiếm tự nhiên... (VD: "lương > 30tr")',
-  onFilter: (filter) => {
-    // Apply filter to grid
-    grid.applyFilter(filter);
-  }
+new AISearchBar('#searchContainer', {
+  parser,                                    // AIParser ở trên
+  placeholder: '🤖 Tìm kiếm tự nhiên...',
+  onFilter: filter => grid.applyFilter(filter),
 });
 ```
+
+Không truyền `parser` thì có thể truyền thẳng các option của AIParser (`fields`, `apiUrl`, `transport`...). Lỗi (chưa cấu hình, backend lỗi, model trả sai) hiển thị ngay dưới ô tìm kiếm.
+
+### grid.applyFilter
+
+```javascript
+grid.applyFilter({ logic: 'or', rules: [
+  { field: 'salary', op: 'between', value: [20e6, 30e6] },
+  { logic: 'and', rules: [{ field: 'active', op: '=', value: false }] },
+] });
+grid.getFilter();            // FilterGroup đang áp dụng
+grid.clearAdvancedFilter();  // hoặc bấm × trên chip "Bộ lọc"
+```
+
+Kết hợp (AND) với ô lọc, tìm kiếm và filter popup. Với `remoteOperations: true`, FilterGroup được gửi lên server trong tham số `filter` dưới dạng một nhóm lồng `{ logic, rules }`.
 
 ---
 

@@ -258,8 +258,20 @@ export class ApexGridRenderingMixin {
       this._$chips.appendChild(chip);
     });
 
+    // Bộ lọc nâng cao (grid.applyFilter — từ QueryBuilder / AIParser)
+    if (this._state.advFilter) {
+      const chip = document.createElement('div');
+      chip.className = 'apx-chip apx-chip-adv';
+      chip.title = this._describeFilter(this._state.advFilter);
+      chip.innerHTML = `
+        <span class="apx-chip-label"><strong>${esc(this.opts.lang.advancedFilter || 'Bộ lọc')}</strong>: ${esc(chip.title)}</span>
+        <button class="apx-chip-remove" data-adv="1">×</button>`;
+      this._$chips.appendChild(chip);
+    }
+
     this._$chips.querySelectorAll('.apx-chip-remove').forEach(btn => {
       btn.addEventListener('click', () => {
+        if (btn.dataset.adv) { this.clearAdvancedFilter(); return; }
         delete this._state.colCheckFilters[btn.dataset.field];
         this._state.page = 1;
         this._requery();

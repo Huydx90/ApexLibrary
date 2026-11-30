@@ -338,6 +338,8 @@ export class ApexGridEventsMixin {
         const values = [...set].map(k => (k === '__null__' ? null : k));
         rules.push({ field, op: 'anyof', value: values, dataType: colType(field) });
       });
+      // Bộ lọc nâng cao (applyFilter) — gửi như 1 nhóm lồng { logic, rules }
+      if (this._state.advFilter) rules.push(JSON.parse(JSON.stringify(this._state.advFilter)));
     }
     return rules;
   }

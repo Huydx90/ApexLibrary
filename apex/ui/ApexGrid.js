@@ -329,6 +329,7 @@ export class ApexGrid {
         noData: 'Không có dữ liệu', loading: 'Đang tải...',
         saving: 'Đang lưu...', deleting: 'Đang xóa...',
         saveChanges: 'Lưu thay đổi', cancelChanges: 'Hủy thay đổi',
+        advancedFilter: 'Bộ lọc',
         confirmDeleteTitle: 'Xác nhận xóa',
         confirmDeleteMsg: 'Bạn có chắc muốn xóa bản ghi này?',
         confirmDeleteSelectedTitle: 'Xác nhận xóa các dòng đã chọn',
@@ -408,6 +409,7 @@ export class ApexGrid {
       sort:             [],
       colFilters:       {},
       colCheckFilters:  {},
+      advFilter:        null,   // FilterGroup { logic, rules } từ applyFilter()
       globalSearch:     '',
       editingKey:       null,
       editBuffer:       null,
@@ -689,6 +691,11 @@ export class ApexGrid {
       });
     });
 
+    // 1b. Bộ lọc nâng cao (applyFilter — QueryBuilder / AIParser)
+    if (s.advFilter) {
+      data = data.filter(row => this._matchFilterGroup(row, s.advFilter));
+    }
+
     // 2. Column text filters
     const textFilters = Object.entries(s.colFilters).filter(([, v]) => v);
     if (textFilters.length) {
@@ -845,9 +852,60 @@ export class ApexGrid {
   // create trả về thành công, gọi hàm này để chèn row mới vào grid.
   commitNewRow(created) { this._commitNew(created, false); }
   clearNewRowBuffer()   { this._clearNewRowBuffer(); }
+  /**
+   * Áp dụng FilterGroup { logic: 'and'|'or', rules: [{ field, op, value, value2? }
+   * | nhóm lồng nhau] } — định dạng của QueryBuilder.getValue() và
+   * AIParser.parse(). Kết hợp (AND) với ô lọc / tìm kiếm / filter popup.
+   * Remote ops: gửi lên server trong tham số filter như 1 nhóm lồng.
+   * Truyền null hoặc nhóm rỗng để bỏ.
+   */
+  applyFilter(group) {
+    const valid = group && Array.isArray(group.rules) && this._countFilterRules(group) > 0;
+    this._state.advFilter = valid ? JSON.parse(JSON.stringify(group)) : null;
+    this._state.page = 1;
+    const r = this._requery();
+    this._renderFilterChips();
+    return r;
+  }
+
+  clearAdvancedFilter() { return this.applyFilter(null); }
+
+  /** FilterGroup đang áp dụng qua applyFilter() (hoặc null) */
+  getFilter() { return this._state.advFilter ? JSON.parse(JSON.stringify(this._state.advFilter)) : null; }
+
+  _countFilterRules(g) {
+    return (g?.rules || []).reduce((n, r) => n + (Array.isArray(r?.rules) ? this._countFilterRules(r) : 1), 0);
+  }
+
+  _matchFilterGroup(row, g) {
+    const rules = g.rules || [];
+    if (!rules.length) return true;
+    const test = r => {
+      if (Array.isArray(r.rules)) return this._matchFilterGroup(row, r);
+      const col = this._cols.find(c => c.field === r.field);
+      return TypeSystem.applyOperator(this._getField(row, r.field), r.op,
+        Array.isArray(r.value) && r.op === 'between' ? r.value[0] : r.value,
+        Array.isArray(r.value) && r.op === 'between' ? r.value[1] : r.value2,
+        col?.dataType);
+    };
+    return String(g.logic).toLowerCase() === 'or' ? rules.some(test) : rules.every(test);
+  }
+
+  /** Mô tả ngắn FilterGroup cho chip, vd "Lương > 30000000 và Hoạt động = true" */
+  _describeFilter(g) {
+    const sep = String(g.logic).toLowerCase() === 'or' ? ' hoặc ' : ' và ';
+    return (g.rules || []).map(r => {
+      if (Array.isArray(r.rules)) return `(${this._describeFilter(r)})`;
+      const cap = this._cols.find(c => c.field === r.field)?.caption || r.field;
+      const v = Array.isArray(r.value) ? r.value.join(r.op === 'between' ? ' – ' : ', ') : (r.value ?? '');
+      return `${cap} ${r.op}${v === '' ? '' : ' ' + v}`;
+    }).join(sep);
+  }
+
   clearFilters() {
     this._state.colFilters = {};
     this._state.colCheckFilters = {};
+    this._state.advFilter = null;
     this._state.globalSearch = '';
     if (this._$searchInput) this._$searchInput.value = '';
     this._state.page = 1;
@@ -873,6 +931,7 @@ export class ApexGrid {
     this._state.globalSearch = '';
     this._state.colFilters = {};
     this._state.colCheckFilters = {};
+    this._state.advFilter = null;
     this._state.page = 1;
     return this._requery();
   }

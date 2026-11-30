@@ -195,3 +195,56 @@ describe('escape HTML', () => {
     expect(document.getElementById('qb')).toBeNull();
   });
 });
+
+describe('applyFilter (FilterGroup từ QueryBuilder / AIParser)', () => {
+  const rows = () => [
+    { id: 1, name: 'An',   salary: 40e6, active: true,  joinDate: '2023-05-01' },
+    { id: 2, name: 'Bình', salary: 25e6, active: true,  joinDate: '2021-01-10' },
+    { id: 3, name: 'Chi',  salary: 50e6, active: false, joinDate: '2024-02-02' },
+  ];
+  const cols = [
+    { field: 'id', dataType: 'number' }, { field: 'name', caption: 'Tên' },
+    { field: 'salary', caption: 'Lương', dataType: 'number' },
+    { field: 'active', dataType: 'boolean' }, { field: 'joinDate', dataType: 'date' },
+  ];
+
+  it('lọc local theo đúng kiểu dữ liệu, hiện chip, xoá được', async () => {
+    const g = new ApexGrid(host, { dataSource: rows(), columns: cols });
+    await tick();
+    g.applyFilter({ logic: 'and', rules: [
+      { field: 'salary', op: '>', value: 30e6 },
+      { field: 'active', op: '=', value: true },
+    ] });
+    expect(g._state.displayData.map(r => r.id)).toEqual([1]);
+    expect(host.querySelector('.apx-chip-adv').textContent).toContain('Lương > 30000000');
+    host.querySelector('.apx-chip-adv .apx-chip-remove').click();
+    expect(g.getFilter()).toBeNull();
+    expect(g._state.displayData.length).toBe(3);
+  });
+
+  it('or / between / nhóm lồng / ngày', async () => {
+    const g = new ApexGrid(host, { dataSource: rows(), columns: cols });
+    await tick();
+    g.applyFilter({ logic: 'or', rules: [
+      { field: 'salary', op: 'between', value: [20e6, 30e6] },
+      { logic: 'and', rules: [{ field: 'joinDate', op: '>', value: '2024-01-01' }, { field: 'active', op: '=', value: false }] },
+    ] });
+    expect(g._state.displayData.map(r => r.id)).toEqual([2, 3]);
+    g.clearFilters();
+    expect(g._state.displayData.length).toBe(3);
+  });
+
+  it('remoteOperations: gửi FilterGroup lên server như nhóm lồng', async () => {
+    const g = new ApexGrid(host, {
+      dataSource: { url: '/api', dataField: 'items', totalField: 'total' },
+      remoteOperations: true, columns: cols,
+    });
+    await tick();
+    respond(pending.shift(), { items: [], total: 0 });
+    await tick();
+    g.applyFilter({ logic: 'or', rules: [{ field: 'salary', op: '>', value: 1 }] });
+    await tick();
+    const filter = JSON.parse(new URL(pending[0].url, 'http://x').searchParams.get('filter'));
+    expect(filter).toEqual([{ logic: 'or', rules: [{ field: 'salary', op: '>', value: 1 }] }]);
+  });
+});

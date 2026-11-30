@@ -1254,7 +1254,7 @@ body { font-family: 'DM Sans', system-ui, sans-serif; background: var(--page-bg)
     <section class="section" id="ai-search">
       <div class="section-head">
         <div class="section-title"><span class="section-icon">🤖</span>AI Natural Language Search</div>
-        <div class="section-desc">Gõ tiếng Việt tự nhiên → tự động chuyển thành FilterGroup → áp dụng lên grid. Thử: <em>"lương trên 40 triệu"</em>, <em>"nhân viên senior"</em>, <em>"phòng ban 1"</em></div>
+        <div class="section-desc">Gõ tiếng Việt tự nhiên → model AI (qua backend của bạn) chuyển thành FilterGroup → <code>grid.applyFilter()</code>. Demo cần backend: đặt <code>window.APEX_AI_URL = '/api/ai-filter'</code> trước khi tải trang (xem docs/README.md, mục AIParser).</div>
       </div>
       <div class="card">
         <div class="card-head"><span class="card-title">AI Search → Grid Filter</span><span class="card-tag">AIParser · AISearchBar</span></div>
@@ -3289,32 +3289,22 @@ const aiGrid = new ApexGrid('#grid-ai', {
 });
 
 const aiParser = new AIParser({
+  // Mô tả cột cho model; values / description giúp model chọn đúng giá trị
   fields: [
-    { field:'name',   label:'tên',       dataType:'string'   },
-    { field:'salary', label:'lương',     dataType:'currency' },
-    { field:'level',  label:'cấp độ',   dataType:'string'   },
-    { field:'status', label:'trạng thái',dataType:'string'   },
-    { field:'dept',   label:'phòng ban', dataType:'number'   },
+    { field:'name',   label:'tên',        dataType:'string'   },
+    { field:'salary', label:'lương',      dataType:'currency' },
+    { field:'level',  label:'cấp độ',     dataType:'enum', values:['junior','mid','senior','lead'] },
+    { field:'status', label:'trạng thái', dataType:'number', description: statusList.map(s => `${s.id}=${s.name}`).join(', ') },
+    { field:'dept',   label:'phòng ban',  dataType:'number', description: deptList.map(d => `${d.id}=${d.name}`).join(', ') },
   ],
-  useAPI: false,
+  apiUrl: window.APEX_AI_URL || null,      // endpoint backend gọi model
 });
 
 new AISearchBar('#ai-search-bar', {
   parser: aiParser,
   onFilter: (filter) => {
-    // Apply filter to the AI grid
-    aiGrid.clearFilters();
-    if (filter?.rules?.length) {
-      // Convert QueryBuilder-style filter to text filters for demo
-      filter.rules.forEach(rule => {
-        if (rule.field && rule.value !== undefined && rule.value !== '') {
-          aiGrid._state.colFilters[rule.field] = String(rule.value);
-        }
-      });
-      aiGrid._state.page = 1;
-      aiGrid._applyAndRender();
-      Toast.success(`🤖 Đã áp dụng ${filter.rules.length} điều kiện lọc`);
-    }
+    aiGrid.applyFilter(filter);            // FilterGroup đã được AIParser kiểm tra theo fields
+    Toast.success(`🤖 Đã áp dụng ${filter.rules.length} điều kiện lọc`);
   },
 });
 
