@@ -10,6 +10,8 @@ Một thư viện DataGrid chuyên nghiệp lấy cảm hứng từ DevExpress, 
 
 ---
 
+Tài liệu khác: [Hướng dẫn sử dụng chi tiết](docs/APEX_LIBRARY_USAGE_GUIDE.md) · [Chuyển từ DevExpress sang Apex](docs/MIGRATION_GUIDE_DEVEXPRESS_TO_APEX.md) · [Ví dụ](docs/examples/)
+
 ## 📑 Mục lục
 
 - [Cài đặt](#-cài-đặt)
@@ -1426,7 +1428,8 @@ ApexLibrary/                  (root repo)
 │                             TreeList, ApexForm, QueryBuilder, AIParser, ExcelExporter, ...
 ├── editors/                  TextBox, NumberBox, ComboBox, DateBox, ...
 ├── css/                      theme.css, form.css
-├── docs/                     README, hướng dẫn sử dụng, hướng dẫn chuyển từ DevExpress, examples/
+├── README.md
+├── docs/                     hướng dẫn sử dụng, hướng dẫn chuyển từ DevExpress, examples/
 └── tests/                    vitest (+ jsdom)
 ```
 

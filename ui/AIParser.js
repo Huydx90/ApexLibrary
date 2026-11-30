@@ -68,7 +68,7 @@ export class AIParser {
    * @param {object} opts
    * opts.fields       - [{ field, label, dataType, values?, description? }]
    * opts.apiUrl       - endpoint backend nhận POST { model, max_tokens,
-   *                     system, messages } và gọi model (xem docs/README.md).
+   *                     system, messages } và gọi model (xem README.md).
    *                     Trình duyệt KHÔNG gọi thẳng API của nhà cung cấp AI:
    *                     làm vậy phải nhúng API key vào frontend.
    * opts.headers      - header thêm cho request tới apiUrl (vd CSRF token)
