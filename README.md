@@ -1447,9 +1447,26 @@ npm run test:ui:report            # mở báo cáo HTML (kèm ảnh chụp từn
 
 Kích thước màn hình được test khai báo trong `SCREENS` của `playwright.config.js`: `desktop-1920`, `laptop-1366`, `tablet-768`, `mobile-390`, `mobile-360`. Test UI chạy trên trang `e2e/fixtures/grid.html` (bố cục, phân trang, tìm kiếm, sort, sửa dòng, popup lọc, dialog, virtual scroll) và smoke test hai trang demo.
 
-GitHub Actions (`.github/workflows/ui-tests.yml`) chạy khi push lên `main`, khi có pull request, hoặc bấm tay (Run workflow):
-- **Unit tests + bundle** — `npm test`, và kiểm tra `apexgrid-v2.bundle.js` đã được build lại khớp mã nguồn.
-- **UI · <màn hình>** — mỗi kích thước một job song song; báo cáo và ảnh chụp lưu ở mục Artifacts của lần chạy (`ui-report-<màn hình>`).
+#### Chạy CI ở máy local
+
+```bash
+npm run ci                                        # unit test + kiểm tra bundle + UI trên 5 kích thước màn hình
+npm run ci -- --screens=mobile-390,desktop-1920   # chỉ vài kích thước
+npm run ci -- --skip-ui                           # chỉ unit test + kiểm tra bundle
+```
+
+`scripts/ci.cjs` chạy đúng các bước của workflow GitHub Actions, theo thứ tự:
+1. **Unit tests** (vitest).
+2. **Kiểm tra bundle:** `apexgrid-v2.bundle.js` phải khớp mã nguồn; nếu quên build lại thì bước này báo lỗi.
+3. **Test UI** cho từng kích thước màn hình.
+
+Cuối cùng in bảng kết quả và thoát với mã ≠ 0 nếu có bước lỗi.
+
+#### GitHub Actions
+
+`.github/workflows/ui-tests.yml` hiện **chỉ chạy khi bấm tay** (tab Actions → *Tests* → *Run workflow*), không tự chạy khi push hay mở pull request. Muốn bật lại, thêm `push` / `pull_request` vào mục `on:` (hướng dẫn có trong comment đầu file). Workflow có các job:
+- **Unit tests + bundle:** chạy `npm test` và kiểm tra bundle khớp mã nguồn.
+- **UI · <màn hình>:** mỗi kích thước màn hình một job song song. Báo cáo và ảnh chụp lưu ở mục Artifacts (`ui-report-<màn hình>`).
 
 ### Cấu trúc thư mục
 
@@ -1471,7 +1488,8 @@ ApexLibrary/                  (root repo)
 ├── tests/                    unit test — vitest (+ jsdom)
 ├── e2e/                      test UI đa màn hình — Playwright (fixtures/, server.cjs)
 ├── playwright.config.js      danh sách kích thước màn hình (SCREENS)
-└── .github/workflows/        GitHub Actions: unit + UI tests
+├── scripts/ci.cjs            npm run ci — chạy CI ở máy local
+└── .github/workflows/        GitHub Actions: unit + UI tests (chỉ chạy khi bấm tay)
 ```
 
 > `build-apexgrid.cmd` copy sang `..\1. WebACS\wwwroot\lib\apex` tính từ thư mục chứa script — đặt repo này cạnh thư mục `1. WebACS`.
