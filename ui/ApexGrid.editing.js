@@ -724,8 +724,10 @@ export class ApexGridEditingMixin {
   }
 
   _executeDelete() {
-    const key = this._state.pendingDeleteKey;
-    const row = this._findRow(key);
+    const row = this._findRow(this._state.pendingDeleteKey);
+    // Khoá gốc của dòng (vd số 2), không phải chuỗi "2" lấy từ data-key —
+    // store.remove(key) / deleteUrl nhận đúng kiểu như update(key, …)
+    const key = row ? (this._getField(row, this.opts.keyField) ?? this._state.pendingDeleteKey) : this._state.pendingDeleteKey;
     this._closeDialog();
 
     const editAjax = this.opts.editAjax;

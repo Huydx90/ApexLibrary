@@ -3,11 +3,13 @@
  * Chạy toàn bộ CI ở máy local — cùng các bước với .github/workflows/ui-tests.yml:
  *   1. Unit tests (vitest)
  *   2. Bundle khớp mã nguồn (node build.js không làm đổi apexgrid-v2.bundle.js)
- *   3. Test UI (Playwright) cho từng kích thước màn hình
+ *   3. Kiểm tra từng tính năng của thư viện (Playwright, e2e/features/)
+ *   4. Test UI (Playwright) cho từng kích thước màn hình
  *
  *   npm run ci                         → chạy tất cả
  *   npm run ci -- --screens=mobile-390,desktop-1920
  *   npm run ci -- --skip-ui            → chỉ unit + bundle
+ *   npm run ci -- --skip-features      → bỏ bước kiểm tra tính năng
  *
  * Cần cài trình duyệt 1 lần: npx playwright install chromium
  */
@@ -23,6 +25,7 @@ const args = process.argv.slice(2);
 const arg = name => args.find(a => a.startsWith(`--${name}`));
 const screens = arg('screens') ? arg('screens').split('=')[1].split(',').filter(Boolean) : SCREENS;
 const skipUi = !!arg('skip-ui');
+const skipFeatures = skipUi || !!arg('skip-features');
 
 const npx = process.platform === 'win32' ? 'npx.cmd' : 'npx';
 const run = (cmd, cmdArgs, env = {}) => spawnSync(cmd, cmdArgs, {
@@ -50,6 +53,10 @@ step('Bundle khớp mã nguồn', () => {
   }
   return same;
 });
+
+if (!skipFeatures) {
+  step('Tính năng thư viện', () => run(npx, ['playwright', 'test', '--project=features', '--reporter=line']).status === 0);
+}
 
 if (!skipUi) {
   for (const s of screens) {

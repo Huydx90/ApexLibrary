@@ -3,6 +3,7 @@
  * Test giao diện ApexGrid trên nhiều kích thước màn hình (Playwright).
  *   npm run test:ui                       → chạy mọi kích thước
  *   npx playwright test --project=mobile-390
+ *   npx playwright test --project=features  → kiểm tra từng tính năng của thư viện
  * Test nằm trong e2e/*.e2e.js (tách khỏi unit test vitest trong tests/).
  */
 const { defineConfig } = require('@playwright/test');
@@ -32,7 +33,12 @@ module.exports = defineConfig({
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },
-  projects: SCREENS.map(({ name, ...use }) => ({ name, use })),
+  projects: [
+    // Bố cục & thao tác chính của grid trên từng kích thước màn hình
+    ...SCREENS.map(({ name, ...use }) => ({ name, use, testIgnore: '**/features/**' })),
+    // Kiểm tra từng tính năng của thư viện (1 kích thước desktop)
+    { name: 'features', testMatch: 'features/**/*.e2e.js', use: { viewport: { width: 1366, height: 900 } } },
+  ],
   webServer: {
     command: 'node e2e/server.cjs',
     url: `http://127.0.0.1:${PORT}/e2e/fixtures/grid.html`,

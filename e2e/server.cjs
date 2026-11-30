@@ -14,8 +14,24 @@ const TYPES = {
   '.png': 'image/png', '.ico': 'image/x-icon',
 };
 
+// Thư viện ngoài mà ApexChart / ApexMap cần (bình thường nạp từ CDN) —
+// phục vụ từ node_modules để test chạy không cần mạng.
+const VENDOR = {
+  '/vendor/chart.umd.js': 'node_modules/chart.js/dist/chart.umd.js',
+  '/vendor/leaflet.js':   'node_modules/leaflet/dist/leaflet.js',
+  '/vendor/leaflet.css':  'node_modules/leaflet/dist/leaflet.css',
+};
+
 http.createServer((req, res) => {
   const urlPath = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+  if (VENDOR[urlPath]) {
+    fs.readFile(path.join(ROOT, VENDOR[urlPath]), (err, data) => {
+      if (err) { res.writeHead(404); res.end('vendor not installed — npm install'); return; }
+      res.writeHead(200, { 'Content-Type': TYPES[path.extname(urlPath)] });
+      res.end(data);
+    });
+    return;
+  }
   const file = path.normalize(path.join(ROOT, urlPath === '/' ? '/demo.html' : urlPath));
   if (!file.startsWith(ROOT + path.sep) || file.includes(`${path.sep}node_modules${path.sep}`)) {
     res.writeHead(403); res.end('forbidden'); return;

@@ -64,6 +64,7 @@ export class ApexForm {
     };
 
     this._formData  = { ...(options.formData || {}) };
+    this._initialData = { ...this._formData };   // để reset() trả về đúng dữ liệu ban đầu
     this._editors   = {};    // field → editor instance
     this._validators = {};   // field → rules
     this._engine    = new ValidationEngine();
@@ -222,8 +223,13 @@ export class ApexForm {
   // ── Public API ─────────────────────────────────────────
   getData() { return { ...this._formData }; }
 
+  /**
+   * Gán dữ liệu — GỘP vào dữ liệu hiện có (field không truyền giữ nguyên).
+   * Trước đây ghi đè toàn bộ: setData({ a }) làm mất các field khác khỏi
+   * getData() trong khi editor của chúng vẫn hiển thị giá trị cũ.
+   */
   setData(data) {
-    this._formData = { ...data };
+    this._formData = { ...this._formData, ...data };
     Object.entries(this._editors).forEach(([field, editor]) => {
       if (field in data) editor.setValue(data[field], true);
     });
@@ -261,7 +267,12 @@ export class ApexForm {
   }
 
   reset() {
-    Object.values(this._editors).forEach(ed => ed.reset?.());
+    // Trả cả dữ liệu form (getData) về ban đầu, không chỉ phần hiển thị
+    this._formData = { ...this._initialData };
+    Object.entries(this._editors).forEach(([field, ed]) => {
+      if (ed.reset) ed.reset();
+      if (field in this._initialData) ed.setValue?.(this._initialData[field] ?? null, true);
+    });
     if (this._$summary) this._$summary.style.display = 'none';
     this.container.querySelectorAll('.apx-editor-invalid, .apx-editor-valid')
       .forEach(el => el.classList.remove('apx-editor-invalid','apx-editor-valid'));

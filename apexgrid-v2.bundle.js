@@ -3921,6 +3921,7 @@ class ApexForm {
     };
 
     this._formData  = { ...(options.formData || {}) };
+    this._initialData = { ...this._formData };   // để reset() trả về đúng dữ liệu ban đầu
     this._editors   = {};    // field → editor instance
     this._validators = {};   // field → rules
     this._engine    = new ValidationEngine();
@@ -4079,8 +4080,13 @@ class ApexForm {
   // ── Public API ─────────────────────────────────────────
   getData() { return { ...this._formData }; }
 
+  /**
+   * Gán dữ liệu — GỘP vào dữ liệu hiện có (field không truyền giữ nguyên).
+   * Trước đây ghi đè toàn bộ: setData({ a }) làm mất các field khác khỏi
+   * getData() trong khi editor của chúng vẫn hiển thị giá trị cũ.
+   */
   setData(data) {
-    this._formData = { ...data };
+    this._formData = { ...this._formData, ...data };
     Object.entries(this._editors).forEach(([field, editor]) => {
       if (field in data) editor.setValue(data[field], true);
     });
@@ -4118,7 +4124,12 @@ class ApexForm {
   }
 
   reset() {
-    Object.values(this._editors).forEach(ed => ed.reset?.());
+    // Trả cả dữ liệu form (getData) về ban đầu, không chỉ phần hiển thị
+    this._formData = { ...this._initialData };
+    Object.entries(this._editors).forEach(([field, ed]) => {
+      if (ed.reset) ed.reset();
+      if (field in this._initialData) ed.setValue?.(this._initialData[field] ?? null, true);
+    });
     if (this._$summary) this._$summary.style.display = 'none';
     this.container.querySelectorAll('.apx-editor-invalid, .apx-editor-valid')
       .forEach(el => el.classList.remove('apx-editor-invalid','apx-editor-valid'));
@@ -6623,6 +6634,9 @@ class ApexGridEventsMixin {
         if (col) this._filterMgr.open(filterBtn, col);
         return;
       }
+      // Thả chuột sau khi kéo đổi độ rộng cột sinh ra 1 click trên tiêu đề —
+      // không được coi là bấm để sort (trước đây kéo cột = sort luôn cột đó)
+      if (this._suppressHeaderClick) return;
       const th = e.target.closest('.apx-sortable');
       if (th && !e.target.closest('.apx-filter-icon-btn')) this._onSort(th.dataset.field, e.shiftKey || e.ctrlKey || e.metaKey);
     });
@@ -6931,6 +6945,13 @@ class ApexGridEventsMixin {
       const onMouseUp = () => {
         document.removeEventListener('mousemove', onMouseMove);
         document.removeEventListener('mouseup', onMouseUp);
+        // Chặn click sinh ra ngay sau lần thả chuột này (xem handler click thead)
+        this._suppressHeaderClick = true;
+        setTimeout(() => { this._suppressHeaderClick = false; }, 0);
+        // Ghi độ rộng mới vào định nghĩa cột → lần render header sau vẫn giữ
+        const field = th.dataset.field;
+        const col = field && this._cols.find(c => c.field === field);
+        if (col) col.width = th.offsetWidth;
         const widths = {};
         this.container.querySelectorAll('.apx-th[data-field]').forEach(t => {
           widths[t.dataset.field] = t.offsetWidth;
@@ -7780,8 +7801,10 @@ class ApexGridEditingMixin {
   }
 
   _executeDelete() {
-    const key = this._state.pendingDeleteKey;
-    const row = this._findRow(key);
+    const row = this._findRow(this._state.pendingDeleteKey);
+    // Khoá gốc của dòng (vd số 2), không phải chuỗi "2" lấy từ data-key —
+    // store.remove(key) / deleteUrl nhận đúng kiểu như update(key, …)
+    const key = row ? (this._getField(row, this.opts.keyField) ?? this._state.pendingDeleteKey) : this._state.pendingDeleteKey;
     this._closeDialog();
 
     const editAjax = this.opts.editAjax;
@@ -9342,6 +9365,7 @@ class ApexGrid {
         if (saved.sort)      this._state.sort     = saved.sort;
         if (saved.pageSize)  this._state.pageSize = saved.pageSize;
         if (saved.filters)   this._state.colFilters = saved.filters;
+        if (saved.columnWidths) this._savedColWidths = saved.columnWidths;
       }
     }
 
@@ -9484,7 +9508,8 @@ class ApexGrid {
         field:           c.field || '',
         caption:         c.caption || this._fieldCaption(c.field || ''),
         dataType:        c.dataType || (sample ? TypeSystem.detect(this._getField(sample, c.field)) : FieldTypes.STRING),
-        width:           c.width || null,
+        // Độ rộng người dùng đã kéo (lưu qua stateStoreKey) ưu tiên hơn khai báo
+        width:           this._savedColWidths?.[c.field] || c.width || null,
         minWidth:        c.minWidth || 60,
         allowSort:       c.allowSort !== false && this.opts.allowSorting,
         allowFilter:     c.allowFilter !== false && this.opts.allowFiltering,
@@ -10467,6 +10492,10 @@ class ContextMenu {
     this._activeIdx = -1;
 
     this._outsideHandler = (e) => {
+      // Menu con được gắn vào <body> (ngoài menu chính) — bấm vào nó không
+      // phải "bấm ra ngoài". Trước đây mousedown trên menu con đóng cả menu
+      // trước khi click tới nơi → không bao giờ chọn được mục trong menu con.
+      if (this._subMenu?.contains(e.target)) return;
       if (this._el && !this._el.contains(e.target)) this.hide();
     };
 
@@ -10540,7 +10569,8 @@ class ContextMenu {
     if (_activeMenu === this) _activeMenu = null;
   }
 
-  _buildMenu(items, x, y) {
+  /** @param {number} level 0 = menu chính, 1 = menu con */
+  _buildMenu(items, x, y, level = 0) {
     const menu = document.createElement('div');
     menu.className = 'apx-ctx-menu';
     menu.style.cssText = `
@@ -10585,11 +10615,15 @@ class ContextMenu {
       if (!item.disabled) {
         el.addEventListener('mouseenter', () => {
           el.style.background = '#f4f6f9';
+          // Chỉ mục của MENU CHÍNH mới mở/đóng menu con. Trước đây mục trong
+          // menu con cũng chạy nhánh "không có children → đóng menu con",
+          // nên chuột vừa đi vào menu con là nó tự đóng → không chọn được.
+          if (level > 0) return;
           // Show submenu
           if (item.children?.length) {
             this._subMenu?.remove();
             const rect   = el.getBoundingClientRect();
-            this._subMenu = this._buildMenu(item.children, rect.right + 2, rect.top - 5);
+            this._subMenu = this._buildMenu(item.children, rect.right + 2, rect.top - 5, 1);
             document.body.appendChild(this._subMenu);
             setTimeout(() => { this._subMenu.style.opacity = '1'; this._subMenu.style.transform = 'scale(1) translateY(0)'; }, 10);
           } else {
@@ -12235,6 +12269,14 @@ class MasterDetail {
         }
       }
     });
+
+    // Gắn MasterDetail SAU khi grid đã render (vd tạo grid rồi mới bật
+    // detail) → vẽ lại để hiện cột nút mở rộng; trước đây cột chỉ xuất hiện
+    // ở lần render kế tiếp.
+    if (grid._colsReady) {
+      grid._renderHeaders();
+      grid._renderBody();
+    }
   }
 
   _getKey(row) {

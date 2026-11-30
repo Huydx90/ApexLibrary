@@ -1445,6 +1445,18 @@ npx playwright test --project=mobile-390   # chỉ 1 kích thước
 npm run test:ui:report            # mở báo cáo HTML (kèm ảnh chụp từng màn hình)
 ```
 
+**Kiểm tra từng tính năng** (`e2e/features/`, project `features`, chạy trên Chromium thật, màn hình desktop): `npx playwright test --project=features`
+
+| File | Phạm vi |
+|---|---|
+| `editors.e2e.js` | TextBox, NumberBox, ComboBox (đơn/nhiều), AutoComplete, TagBox, DateBox, CheckBox, Switch, MultiSwitch, RadioGroup, TextArea, RangeSlider, DropDownBox, Lookup |
+| `form-validation.e2e.js` | ApexForm (validate, tóm tắt lỗi, cascade, setData/reset), ValidationSummary, ValidationEngine |
+| `grid-advanced.e2e.js` | Định dạng ô, thêm/xoá/chọn nhiều, lọc cột, sort nhiều cột, xuất CSV/Excel, nhập clipboard, cột cố định, đổi độ rộng cột, lưu trạng thái, ColumnChooser, MasterDetail, TreeList, ContextMenu trên grid, CustomStore, remote API |
+| `ui-components.e2e.js` | ApexPopup, ApexTabPanel, ScrollView, VirtualScroll, Toast, ConfirmDialog, ProgressBar, Badge, Tooltip, ContextMenu, QueryBuilder, AISearchBar/AIParser, ExcelExporter, StateManager |
+| `charts-gauges-map.e2e.js` | Sparkline, DonutChart, MiniBarChart, ChartPanel, Circular/Linear/BarGauge, ApexChart (Chart.js), ApexMap (Leaflet) |
+
+Chart.js và Leaflet được cài qua npm (devDependencies) và phục vụ từ `node_modules`, nên test không cần mạng. `tests/coverage.test.js` báo lỗi nếu có export nào trong `index.js` chưa được test nhắc tới.
+
 Kích thước màn hình được test khai báo trong `SCREENS` của `playwright.config.js`: `desktop-1920`, `laptop-1366`, `tablet-768`, `mobile-390`, `mobile-360`. Test UI chạy trên trang `e2e/fixtures/grid.html` (bố cục, phân trang, tìm kiếm, sort, sửa dòng, popup lọc, dialog, virtual scroll) và smoke test hai trang demo.
 
 #### Chạy CI ở máy local
@@ -1453,12 +1465,14 @@ Kích thước màn hình được test khai báo trong `SCREENS` của `playwri
 npm run ci                                        # unit test + kiểm tra bundle + UI trên 5 kích thước màn hình
 npm run ci -- --screens=mobile-390,desktop-1920   # chỉ vài kích thước
 npm run ci -- --skip-ui                           # chỉ unit test + kiểm tra bundle
+npm run ci -- --skip-features                     # bỏ bước kiểm tra tính năng
 ```
 
 `scripts/ci.cjs` chạy đúng các bước của workflow GitHub Actions, theo thứ tự:
 1. **Unit tests** (vitest).
 2. **Kiểm tra bundle:** `apexgrid-v2.bundle.js` phải khớp mã nguồn; nếu quên build lại thì bước này báo lỗi.
-3. **Test UI** cho từng kích thước màn hình.
+3. **Kiểm tra từng tính năng** của thư viện (`e2e/features/`).
+4. **Test UI** cho từng kích thước màn hình.
 
 Cuối cùng in bảng kết quả và thoát với mã ≠ 0 nếu có bước lỗi.
 

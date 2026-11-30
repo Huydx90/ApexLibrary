@@ -450,6 +450,7 @@ export class ApexGrid {
         if (saved.sort)      this._state.sort     = saved.sort;
         if (saved.pageSize)  this._state.pageSize = saved.pageSize;
         if (saved.filters)   this._state.colFilters = saved.filters;
+        if (saved.columnWidths) this._savedColWidths = saved.columnWidths;
       }
     }
 
@@ -592,7 +593,8 @@ export class ApexGrid {
         field:           c.field || '',
         caption:         c.caption || this._fieldCaption(c.field || ''),
         dataType:        c.dataType || (sample ? TypeSystem.detect(this._getField(sample, c.field)) : FieldTypes.STRING),
-        width:           c.width || null,
+        // Độ rộng người dùng đã kéo (lưu qua stateStoreKey) ưu tiên hơn khai báo
+        width:           this._savedColWidths?.[c.field] || c.width || null,
         minWidth:        c.minWidth || 60,
         allowSort:       c.allowSort !== false && this.opts.allowSorting,
         allowFilter:     c.allowFilter !== false && this.opts.allowFiltering,
