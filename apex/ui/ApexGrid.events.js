@@ -16,6 +16,9 @@ export class ApexGridEventsMixin {
       this._resizeObserver.observe(this._$tableWrap);
     }
 
+    // Virtual scroll / cell & batch editing / row drag (ApexGrid.modes.js)
+    this._bindModeEvents();
+
     // Drag-to-Pan: bind once here (not on every header re-render) to avoid
     // stacking duplicate pointerdown/pointermove listeners on the persistent
     // table-wrap element, which was causing accidental click-swallowing
@@ -195,7 +198,8 @@ export class ApexGridEventsMixin {
     this._lastActionFireId = fireId;
     this._lastActionFireAt = performance.now();
 
-    if (action === 'edit')        this._startEdit(key);
+    // Nút ✏ luôn sửa cả dòng (kể cả khi editMode='cell'/'batch')
+    if (action === 'edit')        { this._state.editingField = null; this._startEdit(key); }
     if (action === 'delete')      this._startDelete(key);
     if (action === 'save-edit')   this._saveEdit(key);
     if (action === 'cancel-edit') this._cancelEdit();
@@ -398,6 +402,8 @@ export class ApexGridEventsMixin {
       const tag = e.target.tagName;
       if (['INPUT','SELECT','BUTTON','TEXTAREA','A'].includes(tag)) return;
       if (e.target.closest('[data-action],[data-role="resizer"],.apx-col-resizer,.apx-filter-icon-btn,.apx-sel-cb,.apx-sel-all')) return;
+      // Dòng kéo-thả được (allowRowDrag) → để HTML5 drag & drop xử lý
+      if (e.target.closest('tr[draggable="true"]')) return;
 
       cancelAnimationFrame(rafId);
       isPanning   = true;
@@ -410,13 +416,10 @@ export class ApexGridEventsMixin {
       scrollLeft0 = wrap.scrollLeft;
       scrollTop0  = wrap.scrollTop;
       velX = velY = 0;
-
-      wrap.setPointerCapture(e.pointerId);
-      // Disable browser's native pan/scroll for both axes so pointermove
-      // receives all movement without being intercepted (especially vertical
-      // scroll on desktop which browsers handle natively).
-      wrap.style.touchAction = 'none';
-      wrap.classList.add('apx-panning');
+      // KHÔNG setPointerCapture ở đây: capture ngay từ pointerdown khiến
+      // sự kiện click sau đó có target là .apx-table-wrap thay vì ô được
+      // bấm → onRowClick / dblclick chọn dòng / sửa ô không bao giờ chạy
+      // khi bấm chuột thật. Chỉ capture khi đã thực sự kéo (pointermove).
     }, { passive: false });
 
     wrap.addEventListener('pointermove', e => {
@@ -426,6 +429,12 @@ export class ApexGridEventsMixin {
       const dy = e.clientY - startY;
 
       if (!moved && Math.abs(dx) < THRESHOLD && Math.abs(dy) < THRESHOLD) return;
+      if (!moved) {
+        // Bắt đầu kéo thật → giờ mới capture pointer và tắt cuộn native
+        try { wrap.setPointerCapture(e.pointerId); } catch (_) { /* pointer đã nhả */ }
+        wrap.style.touchAction = 'none';
+        wrap.classList.add('apx-panning');
+      }
       moved = true;
 
       wrap.scrollLeft = scrollLeft0 - dx;

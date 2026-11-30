@@ -274,6 +274,8 @@ export class ApexGridRenderingMixin {
     const s = this._state;
     const tbody = this._$tbody;
 
+    if (this._isVirtual() && s.displayData.length) return this._renderBodyVirtual();
+
     if (!s.displayData.length && !s.newRowBuffer) {
       tbody.innerHTML = `<tr class="apx-empty-row">
         <td colspan="${this._cols.length + 3}" class="apx-empty-cell">
@@ -439,7 +441,7 @@ export class ApexGridRenderingMixin {
         style="text-align:${col.align}" data-field="${esc(col.field)}">${display}</td>`;
     });
 
-    return `<tr class="apx-row${altClass}${extraRowClass}"${rowStyleAttr} data-key="${esc(String(key))}">${cells}</tr>`;
+    return `<tr class="apx-row${altClass}${extraRowClass}${this._rowExtraClass(key)}"${rowStyleAttr}${this._rowExtraAttrs(key)} data-key="${esc(String(key))}">${cells}</tr>`;
   }
 
   _rowEditing(buffer, key, isNew) {
@@ -473,7 +475,7 @@ export class ApexGridRenderingMixin {
         // Custom frozen column editor
         const val = this._getField(buffer, col.field) ?? '';
         let editor;
-        if (!col.allowEdit) {
+        if (!this._isColEditable(col, isNew)) {
           editor = `<span class="apx-cell-ro">${TypeSystem.formatValue(val, col.dataType, { format: col.format })}</span>`;
         } else if (col.editorType === 'checkbox') {
           editor = `<input type="checkbox" class="apx-editor apx-ed-check" data-field="${esc(col.field)}" ${val ? 'checked' : ''}>`;
@@ -521,7 +523,7 @@ export class ApexGridRenderingMixin {
       const val  = this._getField(buffer, col.field) ?? '';
       let editor;
 
-      if (!col.allowEdit) {
+      if (!this._isColEditable(col, isNew)) {
         editor = `<span class="apx-cell-ro">${TypeSystem.formatValue(val, col.dataType, { format: col.format })}</span>`;
       } else if (col.editTemplate) {
         editor = col.editTemplate(val, buffer);
@@ -620,6 +622,18 @@ export class ApexGridRenderingMixin {
     const start  = Math.min((s.page - 1) * s.pageSize + 1, total);
     const end    = Math.min(s.page * s.pageSize, total);
     const L      = this.opts.lang;
+    const virtual = this._isVirtual();
+    const sizeWrap = this.container.querySelector('.apx-pagesize-wrap');
+    if (sizeWrap) sizeWrap.style.display = virtual ? 'none' : '';
+
+    if (virtual) {
+      this._$rowInfo.innerHTML = total > 0 ? `<strong>${total}</strong> ${L.rows}` : `0 ${L.rows}`;
+      if (this.opts.allowSelection && s.selectedKeys.size > 0) {
+        this._$rowInfo.innerHTML += ` &nbsp;·&nbsp; <strong style="color:var(--apx-primary)">✓ ${s.selectedKeys.size} đã chọn</strong>`;
+      }
+      this._$pager.innerHTML = '';
+      return;
+    }
 
     this._$rowInfo.innerHTML = total > 0
       ? `${L.showing} <strong>${start}</strong> ${L.to} <strong>${end}</strong> ${L.of} <strong>${total}</strong> ${L.rows}`

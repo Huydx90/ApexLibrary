@@ -6,7 +6,7 @@ Một thư viện DataGrid chuyên nghiệp lấy cảm hứng từ DevExpress, 
 
 ![License](https://img.shields.io/badge/license-MIT-blue.svg)
 ![Version](https://img.shields.io/badge/version-2.0.0-green.svg)
-![Size](https://img.shields.io/badge/size-220KB-informational.svg)
+![Size](https://img.shields.io/badge/size-500KB_unminified-informational.svg)
 
 ---
 
@@ -128,7 +128,7 @@ const grid = new ApexGrid('#gridContainer', {
 | `dataSource` | Array \| string | `[]` | Dữ liệu (array hoặc URL API) |
 | `keyField` | string | `'id'` | Khóa chính |
 | `columns` | Array | `[]` | Định nghĩa cột |
-| `height` | string | `null` | Chiều cao grid |
+| `height` | string | `null` | Chiều cao vùng dữ liệu (vd `'400px'`), cuộn bên trong |
 | `pageSize` | number | `20` | Số dòng/trang |
 | `pageSizeOptions` | Array | `[10,20,50,100]` | Các lựa chọn pageSize |
 | `allowEditing` | boolean | `true` | Cho phép sửa |
@@ -146,7 +146,13 @@ const grid = new ApexGrid('#gridContainer', {
 | `rowAlternate` | boolean | `true` | Màu xen kẽ dòng |
 | `density` | string | `'normal'` | Mật độ: compact, normal, comfortable |
 | `stateStoreKey` | string | `null` | Key lưu state vào localStorage |
-| `editMode` | string | `'row'` | Chế độ sửa: row, cell, batch |
+| `editMode` | string | `'row'` | Chế độ sửa: `row`, `cell`, `batch` — xem [Chế độ nâng cao](#chế-độ-nâng-cao) |
+| `remoteOperations` | boolean | `false` | Server xử lý paging/sort/filter — xem [Remote DataSource](#remote-datasource) |
+| `virtualScrolling` | boolean | `false` | Chỉ render dòng trong vùng nhìn thấy (local data, cần `height`) |
+| `virtualBuffer` | number | `10` | Số dòng đệm trên/dưới khi `virtualScrolling` |
+| `allowRowDrag` | boolean | `false` | Kéo-thả để sắp xếp dòng (local data, khi không sort) |
+| `onCellClick` | function | `null` | `({ row, key, field, value, column, event }) => {}` |
+| `onRowReordered` | function | `null` | `({ row, fromIndex, toIndex, data }) => {}` — sau khi kéo-thả dòng |
 
 ### Cấu hình cột (Column Options)
 
@@ -192,10 +198,68 @@ columns: [
     },
     
     // CSS class tùy chỉnh
-    cssClass: 'salary-cell'
+    cssClass: 'salary-cell',
+
+    // Danh sách giá trị cho filter popup (mặc định lấy từ dữ liệu đang có).
+    // Mảng giá trị, mảng { value, text }, hoặc hàm (có thể async).
+    // Nên khai báo khi remoteOperations = true (grid chỉ giữ trang hiện tại);
+    // cột lookup khi đó tự dùng toàn bộ danh sách lookup.
+    filterValues: async ({ field }) => (await fetch(`/api/distinct/${field}`)).json()
   }
 ]
 ```
+
+### Chế độ nâng cao
+
+#### Virtual scrolling
+
+```javascript
+new ApexGrid('#grid', {
+  dataSource: bigArray,          // vd 100.000 dòng
+  height: '500px',               // bắt buộc
+  virtualScrolling: true,        // không phân trang, chỉ render dòng đang thấy
+});
+grid.scrollToRow(key);           // cuộn tới dòng theo key
+```
+
+Chỉ áp dụng cho dữ liệu local (với `remoteOperations: true` grid vẫn phân trang). Khi đang sửa một dòng, vùng render tạm giữ nguyên để không mất editor.
+
+#### Sửa theo ô — `editMode: 'cell'`
+
+Bấm vào một ô để sửa riêng ô đó. **Enter** hoặc bấm ra ngoài → lưu ngay (gọi `onRowSaved` / `editAjax` / `CustomStore` như chế độ `row`), **Esc** → huỷ. Nút ✏ vẫn sửa cả dòng.
+
+#### Sửa hàng loạt — `editMode: 'batch'`
+
+Sửa từng ô như chế độ `cell`, nhưng thay đổi chỉ được ghi tạm (dòng đã sửa có vạch đánh dấu). Toolbar hiện nút **Lưu thay đổi (n)** / **Hủy thay đổi**.
+
+```javascript
+const grid = new ApexGrid('#grid', {
+  editMode: 'batch',
+  onRowsSaved: (rows, action) => fetch('/api/users/bulk', {   // gọi 1 lần cho cả lô
+    method: 'PUT', body: JSON.stringify(rows),
+  }),
+});
+
+grid.hasChanges();     // còn thay đổi chưa lưu?
+grid.getChanges();     // [{ key, data }]
+await grid.saveChanges();
+grid.cancelChanges();  // khôi phục dữ liệu gốc
+```
+
+Thứ tự gửi khi `saveChanges()`: `dataSource.store.update` (từng dòng) → `editAjax.updateUrl` (PUT từng dòng) → `onRowsSaved(rows, 'update')` → `onRowSaved(row, 'update')` từng dòng. Lỗi → giữ nguyên thay đổi để lưu lại. Thêm mới / xoá dòng vẫn thực hiện ngay như chế độ `row`.
+
+#### Kéo-thả dòng — `allowRowDrag: true`
+
+```javascript
+new ApexGrid('#grid', {
+  dataSource: items,
+  allowRowDrag: true,
+  onRowReordered: ({ row, fromIndex, toIndex, data }) => saveOrder(data.map(r => r.id)),
+});
+grid.moveRow(fromKey, toKey, 'after');   // hoặc 'before'
+```
+
+Chỉ bật khi dữ liệu local, không có sort và không đang sửa dòng.
 
 ### Methods
 
@@ -706,6 +770,7 @@ Toast.show({
   type: 'success',           // success, error, warning, info
   duration: 3000,            // ms, 0 = không tự đóng
   icon: '✓',                 // Icon tùy chỉnh
+  html: false,               // true → message là HTML (chỉ nội dung tin cậy)
   
   // Action button
   action: {
@@ -716,6 +781,8 @@ Toast.show({
   }
 });
 ```
+
+> `message` được escape mặc định nên an toàn khi chứa dữ liệu từ server/người dùng. Cần định dạng HTML (vd `<b>`) thì truyền `html: true` — chỉ với nội dung bạn kiểm soát. `ConfirmDialog.show` có option `html` tương tự cho `title`/`message`.
 
 ### Methods
 
@@ -761,7 +828,8 @@ const result = await ConfirmDialog.show({
   okText: 'Lưu',
   cancelText: 'Không lưu',
   type: 'warning',    // warning, danger, info
-  width: 400
+  width: 400,
+  html: false         // true → title/message là HTML (chỉ nội dung tin cậy)
 });
 
 console.log(result);  // true hoặc false
@@ -966,13 +1034,63 @@ const parser = new AIParser({
     { field: 'salary', label: 'lương', dataType: 'currency' },
     { field: 'level', label: 'cấp độ', dataType: 'string' }
   ],
-  useAPI: false  // true để dùng Claude API
+  useAPI: false  // true để phân tích bằng Claude (cần apiUrl — xem bên dưới)
 });
 
 // Parse câu lệnh
 const filter = await parser.parse('lương trên 30 triệu và senior');
 // Result: { logic: 'and', rules: [{ field: 'salary', op: '>=', value: 30000000 }, ...] }
 ```
+
+#### Dùng Claude qua backend (`useAPI: true`)
+
+Trình duyệt **không** gọi thẳng `api.anthropic.com` (phải nhúng API key vào frontend → lộ key, và bị chặn CORS). AIParser gửi request tới endpoint backend của bạn; backend giữ API key và gọi Claude bằng SDK chính thức.
+
+```javascript
+const parser = new AIParser({
+  fields: [...],
+  useAPI: true,
+  apiUrl: '/api/ai-filter',                    // endpoint backend của bạn
+  headers: { 'X-CSRF-TOKEN': csrfToken },       // tuỳ chọn
+});
+```
+
+AIParser gửi `POST apiUrl` với body `{ model, max_tokens, system, messages }` và chấp nhận response là nguyên `Message` của Claude (`{ content: [...] }`) hoặc gọn `{ text: '...' }`. Backend lỗi hoặc chưa cấu hình `apiUrl` → tự động dùng keyword parser.
+
+Ví dụ backend Node.js (Express + `@anthropic-ai/sdk`, API key đọc từ biến môi trường `ANTHROPIC_API_KEY`):
+
+```javascript
+import express from 'express';
+import Anthropic from '@anthropic-ai/sdk';
+
+const app = express();
+const client = new Anthropic();               // đọc ANTHROPIC_API_KEY
+app.use(express.json());
+
+app.post('/api/ai-filter', async (req, res) => {
+  const { system, messages } = req.body;
+  // Chỉ nhận câu lệnh của người dùng — model và giới hạn token do server quyết định
+  const prompt = String(messages?.[0]?.content ?? '').slice(0, 500);
+  try {
+    const msg = await client.messages.create({
+      model: 'claude-opus-5-5',
+      max_tokens: 1024,
+      output_config: { effort: 'low' },        // tác vụ chuyển câu lệnh → JSON đơn giản
+      system: String(system ?? ''),
+      messages: [{ role: 'user', content: prompt }],
+    });
+    if (msg.stop_reason === 'refusal') return res.status(422).json({ error: 'refused' });
+    const text = msg.content.find(b => b.type === 'text')?.text ?? '';
+    res.json({ text });
+  } catch (err) {
+    if (err instanceof Anthropic.RateLimitError) return res.status(429).json({ error: 'rate_limited' });
+    if (err instanceof Anthropic.APIError) return res.status(502).json({ error: `upstream ${err.status}` });
+    res.status(500).json({ error: 'internal' });
+  }
+});
+```
+
+> Backend nên xác thực người dùng và giới hạn tần suất gọi trước khi chuyển tiếp tới Claude. Nếu không muốn tin `system` từ client, hãy dựng system prompt ngay trên server.
 
 ### AISearchBar
 

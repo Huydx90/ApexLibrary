@@ -1,12 +1,14 @@
 /**
  * ApexGrid v2.0 — AIParser.js
  * Chuyển đổi ngôn ngữ tự nhiên → FilterGroup JSON.
- * Hỗ trợ: Anthropic Claude API (qua claude.ai artifacts) hoặc keyword fallback.
+ * Hỗ trợ: Claude (qua endpoint backend — opts.apiUrl) hoặc keyword fallback.
  *
  * Ví dụ:
  *   "lương trên 30 triệu và phòng Engineering" → { logic:'and', rules:[...] }
  *   "nhân viên senior đang active"             → { logic:'and', rules:[...] }
  */
+
+import { esc } from '../core/TypeSystem.js';
 
 // ── Keyword fallback engine ───────────────────────────────────
 
@@ -180,13 +182,23 @@ export class AIParser {
   /**
    * @param {object} opts
    * opts.fields   - [{field, label, dataType}] — column definitions for context
-   * opts.useAPI   - boolean — use Anthropic API (requires claude.ai artifact env)
+   * opts.useAPI   - boolean — phân tích bằng Claude qua BACKEND của bạn
+   * opts.apiUrl   - URL endpoint backend (bắt buộc khi useAPI=true). Trình
+   *                 duyệt KHÔNG gọi thẳng api.anthropic.com: làm vậy phải
+   *                 nhúng API key vào frontend (lộ key cho mọi người dùng) và
+   *                 bị chặn CORS. Backend nhận POST { model, max_tokens,
+   *                 system, messages } và gọi Claude bằng SDK chính thức —
+   *                 xem docs/README.md (mục AIParser) để có ví dụ.
+   * opts.headers  - header thêm cho request tới apiUrl (vd CSRF token)
+   * opts.model    - model gửi kèm cho backend (backend có thể bỏ qua)
    */
   constructor(opts = {}) {
     this.opts = {
       fields:  opts.fields  || [],
       useAPI:  opts.useAPI  || false,
-      model:   opts.model   || 'claude-sonnet-4-20250514',
+      apiUrl:  opts.apiUrl  || null,
+      headers: opts.headers || {},
+      model:   opts.model   || 'claude-opus-5-5',
       ...opts,
     };
   }
@@ -199,7 +211,12 @@ export class AIParser {
   async parse(prompt) {
     if (!prompt?.trim()) return { logic: 'and', rules: [] };
 
-    if (this.opts.useAPI) {
+    if (this.opts.useAPI && !this.opts.apiUrl) {
+      if (!this._warnedNoUrl) {
+        console.warn('[AIParser] useAPI=true nhưng chưa cấu hình apiUrl (endpoint backend) → dùng keyword parser.');
+        this._warnedNoUrl = true;
+      }
+    } else if (this.opts.useAPI) {
       try {
         return await this._parseWithClaude(prompt);
       } catch (e) {
@@ -265,12 +282,12 @@ VÍ DỤ SAI (KHÔNG LÀM THEO):
   → SAI: {"rules":[{"field":"name","op":"contains","value":"An lương trên 38 triệu"}]}
   (sai vì gộp toàn bộ phần sau vào 1 rule duy nhất, bỏ sót rule salary)`;
 
-    const response = await fetch('https://api.anthropic.com/v1/messages', {
+    const response = await fetch(this.opts.apiUrl, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...this.opts.headers },
       body: JSON.stringify({
         model: this.opts.model,
-        max_tokens: 512,
+        max_tokens: 1024,
         system: systemPrompt,
         messages: [{ role: 'user', content: prompt }],
       }),
@@ -278,7 +295,11 @@ VÍ DỤ SAI (KHÔNG LÀM THEO):
 
     if (!response.ok) throw new Error(`API ${response.status}`);
     const data = await response.json();
-    const text = data.content?.find(b => b.type === 'text')?.text || '';
+    // Backend có thể trả nguyên Message của Claude ({ content: [...] })
+    // hoặc gọn { text: '...' }
+    const text = typeof data?.text === 'string'
+      ? data.text
+      : (data?.content?.find?.(b => b.type === 'text')?.text || '');
     const clean = text.replace(/```json|```/g, '').trim();
 
     try {
@@ -577,8 +598,11 @@ export class AISearchBar {
     };
 
     this._parser = this.opts.parser || new AIParser({
-      fields:  opts.fields || [],
-      useAPI:  opts.useAPI || false,
+      fields:  opts.fields  || [],
+      useAPI:  opts.useAPI  || false,
+      apiUrl:  opts.apiUrl  || null,
+      headers: opts.headers || {},
+      ...(opts.model ? { model: opts.model } : {}),
     });
 
     this._build();
@@ -588,7 +612,7 @@ export class AISearchBar {
     this.el.innerHTML = `
       <div class="apx-ai-bar">
         <div class="apx-ai-icon" title="AI Search">🤖</div>
-        <input class="apx-ai-input" type="text" placeholder="${this.opts.placeholder}" autocomplete="off" spellcheck="false">
+        <input class="apx-ai-input" type="text" placeholder="${esc(this.opts.placeholder)}" autocomplete="off" spellcheck="false">
         <button class="apx-ai-parse-btn" title="Parse (Enter)">→</button>
         <div class="apx-ai-status" style="display:none">
           <div class="apx-ai-spinner"></div>
@@ -621,7 +645,7 @@ export class AISearchBar {
       this._$result.style.display = 'block';
       this._$result.innerHTML = `
         <div class="apx-ai-parsed-label">Đã hiểu:</div>
-        <code class="apx-ai-parsed-json">${JSON.stringify(filter, null, 2)}</code>
+        <code class="apx-ai-parsed-json">${esc(JSON.stringify(filter, null, 2))}</code>
         <button class="apx-ai-apply-btn">✓ Áp dụng filter này</button>
         <button class="apx-ai-clear-btn">✕</button>
       `;
@@ -634,7 +658,7 @@ export class AISearchBar {
       });
     } catch (err) {
       this._$result.style.display = 'block';
-      this._$result.innerHTML = `<div class="apx-ai-error">✕ Không thể phân tích: ${err.message}</div>`;
+      this._$result.innerHTML = `<div class="apx-ai-error">✕ Không thể phân tích: ${esc(err.message)}</div>`;
     } finally {
       this._$btn.disabled    = false;
       this._$status.style.display = 'none';

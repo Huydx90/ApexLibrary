@@ -23,6 +23,7 @@ import { ApexGridEventsMixin }        from './ApexGrid.events.js';
 import { ApexGridEditingMixin }       from './ApexGrid.editing.js';
 import { ApexGridSelectionMixin }     from './ApexGrid.selection.js';
 import { ApexGridImportExportMixin }  from './ApexGrid.importExport.js';
+import { ApexGridModesMixin }         from './ApexGrid.modes.js';
 
 /** Bỏ tag HTML + giải mã các entity mà esc() sinh ra → text thuần */
 function _htmlToText(html) {
@@ -48,10 +49,43 @@ class FilterPopupManager {
     };
   }
 
-  open(btn, col) {
+  async open(btn, col) {
     this.close();
     this._currentField = col.field;
+    const token = this._openToken = (this._openToken || 0) + 1;
 
+    let items = await this._customItems(col);
+    if (token !== this._openToken) return;       // đã mở popup khác trong lúc chờ
+    if (!items) items = this._itemsFromData(col);
+    this._showPopup(btn, col, items);
+  }
+
+  /**
+   * Danh sách giá trị khai báo sẵn cho cột (không lấy từ dữ liệu đang có):
+   *   col.filterValues: [v1, v2] | [{ value, text }] | fn({ field, column }) → mảng/Promise
+   * Khi remoteOperations=true và không khai báo, cột lookup dùng toàn bộ
+   * danh sách lookup — vì grid chỉ giữ dữ liệu của trang hiện tại.
+   */
+  async _customItems(col) {
+    let src = col.filterValues;
+    if (typeof src === 'function') {
+      try { src = await src({ field: col.field, column: col }); }
+      catch (err) { console.warn('[ApexGrid] filterValues lỗi:', err); src = null; }
+    }
+    if (!Array.isArray(src) && this.grid._isRemoteOps() && col.lookup?._resolved) {
+      src = col.lookup._resolved.map(d => ({ value: d[col.lookup._vExpr], text: d[col.lookup._dExpr] }));
+    }
+    if (!Array.isArray(src)) return null;
+    return src.map(v => {
+      const o   = (v !== null && typeof v === 'object') ? v : { value: v };
+      const raw = o.value;
+      const key = (raw === null || raw === undefined) ? '__null__' : String(raw);
+      const label = String(o.text ?? o.label ?? (raw === null || raw === undefined || raw === '' ? '(Trống)' : raw));
+      return { key, raw, label, count: null };
+    });
+  }
+
+  _itemsFromData(col) {
     const allData  = this.grid._allData;
     const valueMap = new Map();
 
@@ -71,10 +105,12 @@ class FilterPopupManager {
       valueMap.get(key).count++;
     });
 
-    const items = [...valueMap.entries()]
+    return [...valueMap.entries()]
       .map(([key, v]) => ({ key, ...v }))
       .sort((a, b) => a.label.localeCompare(b.label, 'vi'));
+  }
 
+  _showPopup(btn, col, items) {
     const activeSet = this.grid._state.colCheckFilters[col.field];
     this._pending  = activeSet ? new Set(activeSet) : new Set(items.map(i => i.key));
     this._items    = items;
@@ -137,7 +173,7 @@ class FilterPopupManager {
       <label class="apx-fp-item" data-key="${esc(item.key)}">
         <input type="checkbox" class="apx-fp-cb" data-key="${esc(item.key)}" ${this._pending.has(item.key) ? 'checked' : ''}>
         <span class="apx-fp-item-label" title="${esc(item.label)}">${esc(item.label)}</span>
-        <span class="apx-fp-item-count">${item.count}</span>
+        <span class="apx-fp-item-count">${item.count ?? ''}</span>
       </label>`).join('');
 
     const checkedCount = vis.filter(i => this._pending.has(i.key)).length;
@@ -194,6 +230,7 @@ class FilterPopupManager {
   }
 
   close() {
+    this._openToken = (this._openToken || 0) + 1;   // huỷ popup đang chờ dữ liệu
     this._popup?.remove();
     this._popup = null;
     document.removeEventListener('mousedown', this._outsideHandler);
@@ -237,10 +274,14 @@ export class ApexGrid {
       allowColumnResize:   true,
       allowColumnChooser:  false,
       importClipboard:     false,
-      allowRowDrag:        false,
-      virtualScrolling:    false,
+      allowRowDrag:        false,  // kéo-thả dòng (local data, khi không sort) → onRowReordered
+      virtualScrolling:    false,  // chỉ render dòng trong viewport (local data, cần height) — tắt phân trang
+      virtualBuffer:       10,     // số dòng đệm trên/dưới viewport khi virtualScrolling
 
       // Editing
+      // 'row'   — bấm ✏ để sửa cả dòng, ✓ để lưu (mặc định)
+      // 'cell'  — bấm vào ô để sửa ô đó; Enter/bấm ra ngoài lưu ngay, Esc huỷ
+      // 'batch' — như 'cell' nhưng gom thay đổi, bấm "Lưu thay đổi" (saveChanges())
       editMode:         'row',     // 'row' | 'cell' | 'batch'
       editType:         'inline',  // 'inline' | 'form' - form shows edit dialog
 
@@ -287,6 +328,7 @@ export class ApexGrid {
         search: 'Tìm kiếm...', filterPlaceholder: 'Lọc...',
         noData: 'Không có dữ liệu', loading: 'Đang tải...',
         saving: 'Đang lưu...', deleting: 'Đang xóa...',
+        saveChanges: 'Lưu thay đổi', cancelChanges: 'Hủy thay đổi',
         confirmDeleteTitle: 'Xác nhận xóa',
         confirmDeleteMsg: 'Bạn có chắc muốn xóa bản ghi này?',
         confirmDeleteSelectedTitle: 'Xác nhận xóa các dòng đã chọn',
@@ -323,7 +365,8 @@ export class ApexGrid {
       onLoaded:           null,   // fn({ data, totalCount, elapsedMs }) - fires after data load completes
       onSelectionChanged: null,
       onError:            null,
-      onCellClick:        null,
+      onCellClick:        null,   // fn({ row, key, field, value, column, event })
+      onRowReordered:     null,   // fn({ row, fromIndex, toIndex, data }) — sau khi kéo-thả dòng
 
       ...options,
     };
@@ -433,6 +476,7 @@ export class ApexGrid {
             ${this.opts.allowSelectedDeleting ? `<button class="apx-btn apx-btn-danger" data-action="delete-selected" style="display:none">🗑 ${L.deleteSelected}</button>` : ''}
             ${this.opts.allowColumnChooser ? `<button class="apx-btn apx-btn-ghost" data-action="column-chooser">⊞ Cột</button>` : ''}
             ${this.opts.importClipboard ? `<button class="apx-btn apx-btn-ghost" data-action="import-clipboard">${L.importClipboard}</button>` : ''}
+            ${this.opts.editMode === 'batch' ? `<button class="apx-btn apx-btn-primary" data-action="batch-save" style="display:none">💾 ${L.saveChanges}</button><button class="apx-btn apx-btn-ghost" data-action="batch-cancel" style="display:none">↶ ${L.cancelChanges}</button>` : ''}
           </div>
           <div class="apx-toolbar-right">
             ${this.opts.allowSearch ? `
@@ -445,7 +489,7 @@ export class ApexGrid {
 
         <div class="apx-filter-chips" data-role="chips"></div>
 
-        <div class="apx-table-wrap"${this.opts.height ? ` style="height:${this.opts.height};overflow-y:auto"` : ''}>
+        <div class="apx-table-wrap"${this.opts.height ? ` style="height:${esc(this.opts.height)};flex:none;overflow-y:auto"` : ''}>
           <table class="apx-table">
             <thead class="apx-thead">
               <tr class="apx-header-row" data-role="header"></tr>
@@ -550,6 +594,7 @@ export class ApexGrid {
         editorType:      c.editorType || this._inferEditorType(c),
         editorOptions:   c.editorOptions || {},
         lookup:          c.lookup || null,
+        filterValues:    c.filterValues || null,
         format:          c.format || null,
         cellTemplate:    c.cellTemplate || null,
         editTemplate:    c.editTemplate || null,
@@ -691,6 +736,16 @@ export class ApexGrid {
     }
 
     s.totalRows = data.length;
+
+    // 5a. Virtual scroll: không phân trang — render theo cửa sổ cuộn
+    if (this._isVirtual()) {
+      s.page = 1;
+      s.displayData = data;
+      this._renderBody();
+      this._renderFooter();
+      this.opts.onDataLoaded && this.opts.onDataLoaded(s.displayData);
+      return;
+    }
 
     // 5. Paginate — kéo page về trang cuối nếu lọc làm giảm số trang
     const maxPage = Math.max(1, Math.ceil(s.totalRows / s.pageSize));
@@ -856,6 +911,7 @@ export class ApexGrid {
     // (pointer events are attached to _tableWrap and cleaned up automatically)
     
     this._stopLoadingTimer();
+    this._unbindModeEvents();
     // Bỏ mọi response load() còn đang bay về sau khi destroy
     this._refreshSeq = (this._refreshSeq || 0) + 1;
     this._destroyed = true;
@@ -871,3 +927,4 @@ mixin(ApexGrid.prototype, ApexGridEventsMixin.prototype);
 mixin(ApexGrid.prototype, ApexGridEditingMixin.prototype);
 mixin(ApexGrid.prototype, ApexGridSelectionMixin.prototype);
 mixin(ApexGrid.prototype, ApexGridImportExportMixin.prototype);
+mixin(ApexGrid.prototype, ApexGridModesMixin.prototype);

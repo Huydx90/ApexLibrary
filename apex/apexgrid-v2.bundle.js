@@ -1,6 +1,6 @@
 /**
  * ApexGrid v2.0.0 — Complete Bundle
- * All 13 modules · Single file · UMD compatible · ~220KB unminified
+ * All modules · Single file · UMD compatible · ~500KB unminified
  * License: MIT
  *
  * Usage:
@@ -5835,6 +5835,11 @@ class ApexMap {
 /** Escape HTML để chống XSS khi build chuỗi HTML từ dữ liệu */
 var esc = s => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
 
+/** Escape giá trị dùng trong CSS selector (fallback khi không có CSS.escape) */
+var cssEsc = s => (typeof CSS !== 'undefined' && CSS.escape)
+  ? CSS.escape(String(s))
+  : String(s).replace(/["\\\]\[]/g, '\\$&');
+
 /** Sinh id duy nhất, dùng cho DOM id tạm (vd input trong editor) */
 var uid = (() => { let n = 0; return () => `apxg_${++n}`; })();
 
@@ -6137,6 +6142,8 @@ class ApexGridRenderingMixin {
     const s = this._state;
     const tbody = this._$tbody;
 
+    if (this._isVirtual() && s.displayData.length) return this._renderBodyVirtual();
+
     if (!s.displayData.length && !s.newRowBuffer) {
       tbody.innerHTML = `<tr class="apx-empty-row">
         <td colspan="${this._cols.length + 3}" class="apx-empty-cell">
@@ -6302,7 +6309,7 @@ class ApexGridRenderingMixin {
         style="text-align:${col.align}" data-field="${esc(col.field)}">${display}</td>`;
     });
 
-    return `<tr class="apx-row${altClass}${extraRowClass}"${rowStyleAttr} data-key="${esc(String(key))}">${cells}</tr>`;
+    return `<tr class="apx-row${altClass}${extraRowClass}${this._rowExtraClass(key)}"${rowStyleAttr}${this._rowExtraAttrs(key)} data-key="${esc(String(key))}">${cells}</tr>`;
   }
 
   _rowEditing(buffer, key, isNew) {
@@ -6336,7 +6343,7 @@ class ApexGridRenderingMixin {
         // Custom frozen column editor
         const val = this._getField(buffer, col.field) ?? '';
         let editor;
-        if (!col.allowEdit) {
+        if (!this._isColEditable(col, isNew)) {
           editor = `<span class="apx-cell-ro">${TypeSystem.formatValue(val, col.dataType, { format: col.format })}</span>`;
         } else if (col.editorType === 'checkbox') {
           editor = `<input type="checkbox" class="apx-editor apx-ed-check" data-field="${esc(col.field)}" ${val ? 'checked' : ''}>`;
@@ -6384,7 +6391,7 @@ class ApexGridRenderingMixin {
       const val  = this._getField(buffer, col.field) ?? '';
       let editor;
 
-      if (!col.allowEdit) {
+      if (!this._isColEditable(col, isNew)) {
         editor = `<span class="apx-cell-ro">${TypeSystem.formatValue(val, col.dataType, { format: col.format })}</span>`;
       } else if (col.editTemplate) {
         editor = col.editTemplate(val, buffer);
@@ -6483,6 +6490,18 @@ class ApexGridRenderingMixin {
     const start  = Math.min((s.page - 1) * s.pageSize + 1, total);
     const end    = Math.min(s.page * s.pageSize, total);
     const L      = this.opts.lang;
+    const virtual = this._isVirtual();
+    const sizeWrap = this.container.querySelector('.apx-pagesize-wrap');
+    if (sizeWrap) sizeWrap.style.display = virtual ? 'none' : '';
+
+    if (virtual) {
+      this._$rowInfo.innerHTML = total > 0 ? `<strong>${total}</strong> ${L.rows}` : `0 ${L.rows}`;
+      if (this.opts.allowSelection && s.selectedKeys.size > 0) {
+        this._$rowInfo.innerHTML += ` &nbsp;·&nbsp; <strong style="color:var(--apx-primary)">✓ ${s.selectedKeys.size} đã chọn</strong>`;
+      }
+      this._$pager.innerHTML = '';
+      return;
+    }
 
     this._$rowInfo.innerHTML = total > 0
       ? `${L.showing} <strong>${start}</strong> ${L.to} <strong>${end}</strong> ${L.of} <strong>${total}</strong> ${L.rows}`
@@ -6541,6 +6560,9 @@ class ApexGridEventsMixin {
       });
       this._resizeObserver.observe(this._$tableWrap);
     }
+
+    // Virtual scroll / cell & batch editing / row drag (ApexGrid.modes.js)
+    this._bindModeEvents();
 
     // Drag-to-Pan: bind once here (not on every header re-render) to avoid
     // stacking duplicate pointerdown/pointermove listeners on the persistent
@@ -6721,7 +6743,8 @@ class ApexGridEventsMixin {
     this._lastActionFireId = fireId;
     this._lastActionFireAt = performance.now();
 
-    if (action === 'edit')        this._startEdit(key);
+    // Nút ✏ luôn sửa cả dòng (kể cả khi editMode='cell'/'batch')
+    if (action === 'edit')        { this._state.editingField = null; this._startEdit(key); }
     if (action === 'delete')      this._startDelete(key);
     if (action === 'save-edit')   this._saveEdit(key);
     if (action === 'cancel-edit') this._cancelEdit();
@@ -6924,6 +6947,8 @@ class ApexGridEventsMixin {
       const tag = e.target.tagName;
       if (['INPUT','SELECT','BUTTON','TEXTAREA','A'].includes(tag)) return;
       if (e.target.closest('[data-action],[data-role="resizer"],.apx-col-resizer,.apx-filter-icon-btn,.apx-sel-cb,.apx-sel-all')) return;
+      // Dòng kéo-thả được (allowRowDrag) → để HTML5 drag & drop xử lý
+      if (e.target.closest('tr[draggable="true"]')) return;
 
       cancelAnimationFrame(rafId);
       isPanning   = true;
@@ -6936,13 +6961,10 @@ class ApexGridEventsMixin {
       scrollLeft0 = wrap.scrollLeft;
       scrollTop0  = wrap.scrollTop;
       velX = velY = 0;
-
-      wrap.setPointerCapture(e.pointerId);
-      // Disable browser's native pan/scroll for both axes so pointermove
-      // receives all movement without being intercepted (especially vertical
-      // scroll on desktop which browsers handle natively).
-      wrap.style.touchAction = 'none';
-      wrap.classList.add('apx-panning');
+      // KHÔNG setPointerCapture ở đây: capture ngay từ pointerdown khiến
+      // sự kiện click sau đó có target là .apx-table-wrap thay vì ô được
+      // bấm → onRowClick / dblclick chọn dòng / sửa ô không bao giờ chạy
+      // khi bấm chuột thật. Chỉ capture khi đã thực sự kéo (pointermove).
     }, { passive: false });
 
     wrap.addEventListener('pointermove', e => {
@@ -6952,6 +6974,12 @@ class ApexGridEventsMixin {
       const dy = e.clientY - startY;
 
       if (!moved && Math.abs(dx) < THRESHOLD && Math.abs(dy) < THRESHOLD) return;
+      if (!moved) {
+        // Bắt đầu kéo thật → giờ mới capture pointer và tắt cuộn native
+        try { wrap.setPointerCapture(e.pointerId); } catch (_) { /* pointer đã nhả */ }
+        wrap.style.touchAction = 'none';
+        wrap.classList.add('apx-panning');
+      }
       moved = true;
 
       wrap.scrollLeft = scrollLeft0 - dx;
@@ -7046,6 +7074,7 @@ class ApexGridEditingMixin {
     this._cleanupMultiEditors(this._state.editingKey, false);
     this._state.editingKey = null;
     this._state.editBuffer = null;
+    this._state.editingField = null;
     this._closeEditForm();
     this._renderBody();
   }
@@ -7426,6 +7455,8 @@ class ApexGridEditingMixin {
     const buf = this._state.editBuffer;
     if (!buf) return;
     this._normalizeBeforeSave(buf);
+    // editMode 'batch': chỉ ghi tạm, gửi đi khi gọi saveChanges()
+    if (this._isBatchMode()) return this._stageBatchEdit(key);
     const editAjax = this.opts.editAjax;
     
     // Build payload: send only changed fields if sendOnlyChangedFields is enabled
@@ -7495,8 +7526,10 @@ class ApexGridEditingMixin {
       String(this._getField(r, this.opts.keyField)) === String(key)
     );
     if (idx !== -1) this._state.allData[idx] = updated;
+    this._cleanupMultiEditors(this._state.editingKey, false);
     this._state.editingKey = null;
     this._state.editBuffer = null;
+    this._state.editingField = null;
     
     // Show loading BEFORE re-rendering
     this._setLoading(true, this.opts.lang.saving || null);
@@ -8295,6 +8328,470 @@ class ApexGridImportExportMixin {
 
 }
 
+// ── ApexGrid.modes.js ──────────────────────────────────
+/**
+ * ApexGrid v2.0 — ApexGrid.modes.js
+ */
+/**
+ * ApexGrid v2.0 — ApexGrid.modes.js
+ * Các chế độ hoạt động tuỳ chọn của grid:
+ *
+ *   - virtualScrolling: true   → chỉ render các dòng nằm trong vùng nhìn
+ *                                thấy (dữ liệu local, cần opts.height)
+ *   - editMode: 'cell'         → bấm vào ô để sửa đúng ô đó; Enter / bấm ra
+ *                                ngoài → lưu ngay, Esc → huỷ
+ *   - editMode: 'batch'        → sửa từng ô như 'cell' nhưng thay đổi được
+ *                                gom lại; bấm "Lưu thay đổi" để gửi 1 lần
+ *   - allowRowDrag: true       → kéo-thả dòng để sắp xếp lại thứ tự
+ *                                (dữ liệu local, khi không sort)
+ *
+ * Mixin này được copy vào ApexGrid.prototype (xem cuối ApexGrid.js).
+ */
+
+// Popup của editor được gắn vào <body> — bấm vào đó KHÔNG coi là "bấm ra ngoài"
+var FLOATING_EDITOR_SEL = '.apx-ddb-popup, .apx-datepicker-popup, #apx-toast-root, .apx-filter-popup';
+
+class ApexGridModesMixin {
+  // ══════════════════════════════════════════════════════════
+  // Chung
+  // ══════════════════════════════════════════════════════════
+  _bindModeEvents() {
+    // ── Virtual scroll: render lại cửa sổ dòng khi cuộn ──
+    this._$tableWrap.addEventListener('scroll', () => {
+      if (!this._isVirtual()) return;
+      if (this._vsRaf) return;
+      this._vsRaf = requestAnimationFrame(() => {
+        this._vsRaf = null;
+        // Đang sửa dòng → giữ nguyên DOM (tránh mất editor / dữ liệu đang gõ)
+        if (this._state.editingKey !== null || this._state.newRowBuffer) return;
+        const { start, end } = this._vsRange();
+        if (start !== this._vsStart || end !== this._vsEnd) this._renderBody();
+      });
+    }, { passive: true });
+
+    // ── onCellClick + cell / batch editing ──
+    this._$tbody.addEventListener('click', e => {
+      this._fireCellClick(e);
+      this._onCellModeClick(e);
+    });
+    this._$tbody.addEventListener('keydown', e => {
+      if (!this._isCellEditMode() || this._state.editingKey === null) return;
+      if (!e.target.closest('.apx-row-editing')) return;
+      if (e.key === 'Enter' && e.target.tagName !== 'TEXTAREA') {
+        e.preventDefault();
+        this._commitCellEdit();
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        this._cancelEdit();
+      }
+    });
+    this._cellOutsideHandler = e => {
+      if (!this._isCellEditMode() || this._state.editingKey === null) return;
+      if (e.target.closest?.('.apx-row-editing')) return;
+      if (e.target.closest?.(FLOATING_EDITOR_SEL)) return;
+      // Bấm vào 1 ô dữ liệu khác của grid → _onCellModeClick tự commit rồi
+      // mở ô mới; ở đây chỉ xử lý bấm ra ngoài vùng dữ liệu.
+      if (this._$tbody.contains(e.target) && e.target.closest('td[data-field]')) return;
+      this._commitCellEdit();
+    };
+    document.addEventListener('mousedown', this._cellOutsideHandler, true);
+
+    // ── Batch toolbar ──
+    this._$toolbar.addEventListener('click', e => {
+      const btn = e.target.closest('[data-action]');
+      if (!btn) return;
+      if (btn.dataset.action === 'batch-save')   this.saveChanges();
+      if (btn.dataset.action === 'batch-cancel') this.cancelChanges();
+    });
+
+    // ── Row drag ──
+    this._bindRowDrag();
+  }
+
+  _unbindModeEvents() {
+    if (this._cellOutsideHandler) {
+      document.removeEventListener('mousedown', this._cellOutsideHandler, true);
+      this._cellOutsideHandler = null;
+    }
+    if (this._vsRaf) { cancelAnimationFrame(this._vsRaf); this._vsRaf = null; }
+  }
+
+  // ══════════════════════════════════════════════════════════
+  // Virtual scrolling
+  // ══════════════════════════════════════════════════════════
+  /** true khi đang render ảo (local data + opts.height) */
+  _isVirtual() {
+    if (!this.opts.virtualScrolling) return false;
+    if (this._isRemoteOps()) {
+      this._warnOnce('vs-remote', '[ApexGrid] virtualScrolling không áp dụng khi remoteOperations=true → dùng phân trang.');
+      return false;
+    }
+    if (!this.opts.height) {
+      this._warnOnce('vs-height', '[ApexGrid] virtualScrolling cần opts.height (vd "500px") → dùng phân trang.');
+      return false;
+    }
+    return true;
+  }
+
+  _warnOnce(id, msg) {
+    this._warned ??= new Set();
+    if (this._warned.has(id)) return;
+    this._warned.add(id);
+    console.warn(msg);
+  }
+
+  _vsRowHeight() { return this._vsMeasuredH || this.opts.rowHeight || 38; }
+
+  _vsRange() {
+    const total  = this._state.displayData.length;
+    const rowH   = this._vsRowHeight();
+    const wrap   = this._$tableWrap;
+    const thead  = this._$thead?.offsetHeight || 0;
+    const buffer = this.opts.virtualBuffer ?? 10;
+    const top    = Math.max(0, wrap.scrollTop - thead);
+    const viewH  = wrap.clientHeight || 600;
+    const start  = Math.max(0, Math.floor(top / rowH) - buffer);
+    const end    = Math.min(total, Math.ceil((top + viewH) / rowH) + buffer);
+    return { start, end };
+  }
+
+  _spacerRow(height) {
+    if (height <= 0) return '';
+    const span = this._$thead?.querySelector('tr')?.children.length || this._cols.length + 3;
+    return `<tr class="apx-vs-spacer" aria-hidden="true"><td colspan="${span}" style="height:${height}px;padding:0;border:0"></td></tr>`;
+  }
+
+  _renderBodyVirtual() {
+    const s     = this._state;
+    const rowH  = this._vsRowHeight();
+    const { start, end } = this._vsRange();
+    this._vsStart = start;
+    this._vsEnd   = end;
+
+    let html = '';
+    if (s.newRowBuffer) html += this._rowEditing(s.newRowBuffer, null, true);
+    html += this._spacerRow(start * rowH);
+    for (let idx = start; idx < end; idx++) {
+      const row = s.displayData[idx];
+      const key = this._getField(row, this.opts.keyField);
+      const isEditing = s.editingKey !== null && String(s.editingKey) === String(key);
+      const alt = this.opts.rowAlternate && idx % 2 !== 0 ? ' apx-row-alt' : '';
+      html += isEditing ? this._rowEditing(s.editBuffer, key, false) : this._rowData(row, key, idx, alt);
+    }
+    html += this._spacerRow((s.displayData.length - end) * rowH);
+    this._$tbody.innerHTML = html;
+
+    // Đo chiều cao thật của 1 dòng (density/CSS có thể khác opts.rowHeight)
+    // → hiệu chỉnh 1 lần để thanh cuộn và vị trí spacer khớp.
+    if (!this._vsMeasuredH) {
+      const first = this._$tbody.querySelector('tr.apx-row:not(.apx-row-new)');
+      const h = first?.getBoundingClientRect().height;
+      if (h && Math.abs(h - rowH) > 1) {
+        this._vsMeasuredH = h;
+        return this._renderBodyVirtual();
+      }
+    }
+    this._syncFrozenPositions();
+  }
+
+  /** Cuộn tới dòng theo key (virtual) — tiện cho API ngoài */
+  scrollToRow(key) {
+    const idx = this._state.displayData.findIndex(r => String(this._getField(r, this.opts.keyField)) === String(key));
+    if (idx < 0) return false;
+    if (this._isVirtual()) {
+      this._$tableWrap.scrollTop = idx * this._vsRowHeight();
+      this._renderBody();
+    } else {
+      this._$tbody.querySelector(`.apx-row[data-key="${cssEsc(key)}"]`)?.scrollIntoView?.({ block: 'nearest' });
+    }
+    return true;
+  }
+
+  // ══════════════════════════════════════════════════════════
+  // Cell / batch editing
+  // ══════════════════════════════════════════════════════════
+  _isCellEditMode() {
+    return (this.opts.editMode === 'cell' || this.opts.editMode === 'batch')
+      && this.opts.allowEditing && this.opts.editType !== 'form';
+  }
+  _isBatchMode() { return this.opts.editMode === 'batch' && this.opts.editType !== 'form'; }
+
+  /** Cột có được render editor không (cell mode: chỉ ô đang sửa) */
+  _isColEditable(col, isNew) {
+    if (!col.allowEdit) return false;
+    if (isNew) return true;
+    const f = this._state.editingField;
+    return !f || f === col.field;
+  }
+
+  /** opts.onCellClick({ row, key, field, value, column, event }) */
+  _fireCellClick(e) {
+    if (typeof this.opts.onCellClick !== 'function') return;
+    if (e.target.closest('[data-action], .apx-row-editing, .apx-row-new')) return;
+    const td = e.target.closest('td[data-field]');
+    const tr = e.target.closest('.apx-row[data-key]');
+    if (!td || !tr) return;
+    const row = this._findRow(tr.dataset.key);
+    if (!row) return;
+    const field = td.dataset.field;
+    this.opts.onCellClick({
+      row, key: tr.dataset.key, field,
+      value: this._getField(row, field),
+      column: this._cols.find(c => c.field === field) || null,
+      event: e,
+    });
+  }
+
+  _onCellModeClick(e) {
+    if (!this._isCellEditMode()) return;
+    if (e.target.closest('[data-action], .apx-sel-row, .apx-row-editing, .apx-row-new')) return;
+    const td = e.target.closest('td[data-field]');
+    const tr = e.target.closest('.apx-row[data-key]');
+    if (!td || !tr) return;
+    const col = this._cols.find(c => c.field === td.dataset.field);
+    if (!col || !col.allowEdit) return;
+    const key = tr.dataset.key;
+
+    if (this._state.editingKey !== null) {
+      const pendingAjax = !this._isBatchMode() && this.opts.editAjax?.updateUrl;
+      this._commitCellEdit();
+      // Lưu qua AJAX là bất đồng bộ — đợi xong mới cho mở ô khác
+      if (pendingAjax) return;
+    }
+    this._startCellEdit(key, col.field);
+  }
+
+  _startCellEdit(key, field) {
+    const row = this._findRow(key);
+    if (!row) return;
+    this._state.editingField = field;
+    this._startEdit(key);                       // dùng lại luồng inline edit
+    setTimeout(() => {
+      let ed = this._$tbody.querySelector(`.apx-row-editing [data-field="${cssEsc(field)}"]`);
+      if (ed && !/^(INPUT|SELECT|TEXTAREA)$/.test(ed.tagName)) ed = ed.querySelector('input, select, textarea');
+      ed?.focus();
+      ed?.select?.();
+    }, 40);
+  }
+
+  /** Kết thúc ô đang sửa: batch → ghi tạm; cell → lưu như nút ✓ */
+  _commitCellEdit() {
+    const key = this._state.editingKey;
+    if (key === null) return;
+    const original = this._findRow(key);
+    const buf      = this._state.editBuffer;
+    // Không đổi gì → chỉ đóng editor, không gọi lưu
+    if (original && buf && JSON.stringify(original) === JSON.stringify(buf)) {
+      this._cancelEdit();
+      return;
+    }
+    this._saveEdit(key);
+  }
+
+  // ── Batch ──────────────────────────────────────────────
+  /** Gọi từ _saveEdit khi editMode='batch': cập nhật local, chưa gửi đi */
+  _stageBatchEdit(key) {
+    const buf = this._state.editBuffer;
+    const idx = this._state.allData.findIndex(r => String(this._getField(r, this.opts.keyField)) === String(key));
+    this._cleanupMultiEditors(key, false);
+    if (idx !== -1) {
+      this._batchChanges ??= new Map();
+      const k = String(key);
+      if (!this._batchChanges.has(k)) {
+        this._batchChanges.set(k, { original: JSON.parse(JSON.stringify(this._state.allData[idx])) });
+      }
+      this._state.allData[idx] = buf;
+      // Sửa xong mà trùng bản gốc → không còn là thay đổi
+      if (JSON.stringify(this._batchChanges.get(k).original) === JSON.stringify(buf)) {
+        this._batchChanges.delete(k);
+      }
+    }
+    this._state.editingKey   = null;
+    this._state.editBuffer   = null;
+    this._state.editingField = null;
+    this._applyAndRender();
+    this._updateBatchToolbar();
+  }
+
+  hasChanges() { return !!this._batchChanges?.size; }
+
+  /** Danh sách dòng đã sửa (batch) */
+  getChanges() {
+    if (!this._batchChanges) return [];
+    return [...this._batchChanges.keys()].map(k => ({ key: k, data: this._findRow(k) })).filter(c => c.data);
+  }
+
+  /**
+   * Gửi toàn bộ thay đổi (batch). Thứ tự ưu tiên:
+   *   1. dataSource.store.update(key, row) cho từng dòng (CustomStore)
+   *   2. editAjax.updateUrl — PUT từng dòng
+   *   3. opts.onRowsSaved(rows, 'update') — 1 lần cho cả lô
+   *   4. opts.onRowSaved(row, 'update') — từng dòng
+   * Thành công → xoá danh sách thay đổi. Lỗi → giữ lại để thử lưu lại.
+   */
+  saveChanges() {
+    if (this._state.editingKey !== null) this._commitCellEdit();
+    const changes = this.getChanges();
+    if (!changes.length) return Promise.resolve([]);
+    const rows = changes.map(c => c.data);
+    const editAjax = this.opts.editAjax;
+
+    let run;
+    if (this._ds?.hasStore?.()) {
+      run = () => Promise.all(changes.map(c => this._ds.updateRemote(c.key, c.data)));
+    } else if (editAjax?.updateUrl) {
+      run = () => Promise.all(changes.map(c => {
+        const url = typeof editAjax.updateUrl === 'function' ? editAjax.updateUrl(c.data) : `${editAjax.updateUrl}/${c.key}`;
+        return fetch(url, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json', ...editAjax.headers },
+          body: JSON.stringify(c.data),
+        }).then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json().catch(() => c.data); });
+      }));
+    } else if (typeof this.opts.onRowsSaved === 'function') {
+      run = () => this.opts.onRowsSaved(rows, 'update');
+    } else {
+      run = () => Promise.all(rows.map(r => this.opts.onRowSaved?.(r, 'update')));
+    }
+
+    this._setLoading(true, this.opts.lang.saving || null);
+    let result;
+    try { result = run(); } catch (err) { result = Promise.reject(err); }
+    return Promise.resolve(result)
+      .then(res => {
+        this._batchChanges.clear();
+        this._applyAndRender();
+        this._updateBatchToolbar();
+        if (this._ds?.hasStore?.()) rows.forEach(r => this.opts.onRowSaved?.(r, 'update'));
+        editAjax?.updateUrl && editAjax.onSuccess?.('update', rows);
+        return res;
+      })
+      .catch(err => {
+        if (editAjax?.updateUrl) editAjax.onError?.('update', err);
+        this.opts.onError?.(err);
+        throw err;
+      })
+      .finally(() => this._setLoading(false));
+  }
+
+  /** Huỷ mọi thay đổi chưa lưu (batch) — khôi phục dữ liệu gốc */
+  cancelChanges() {
+    if (this._state.editingKey !== null) this._cancelEdit();
+    if (!this._batchChanges?.size) return;
+    this._batchChanges.forEach(({ original }, k) => {
+      const idx = this._state.allData.findIndex(r => String(this._getField(r, this.opts.keyField)) === k);
+      if (idx !== -1) this._state.allData[idx] = original;
+    });
+    this._batchChanges.clear();
+    this._applyAndRender();
+    this._updateBatchToolbar();
+  }
+
+  _updateBatchToolbar() {
+    const n = this._batchChanges?.size || 0;
+    const saveBtn   = this._$toolbar.querySelector('[data-action="batch-save"]');
+    const cancelBtn = this._$toolbar.querySelector('[data-action="batch-cancel"]');
+    if (saveBtn) {
+      saveBtn.style.display = n ? '' : 'none';
+      saveBtn.textContent = `💾 ${this.opts.lang.saveChanges || 'Lưu thay đổi'} (${n})`;
+    }
+    if (cancelBtn) cancelBtn.style.display = n ? '' : 'none';
+  }
+
+  _isRowModified(key) { return !!this._batchChanges?.has(String(key)); }
+
+  // ══════════════════════════════════════════════════════════
+  // Row drag & drop
+  // ══════════════════════════════════════════════════════════
+  _canRowDrag() {
+    return !!this.opts.allowRowDrag
+      && !this._isRemoteOps()
+      && !this._state.sort.length
+      && this._state.editingKey === null
+      && !this._state.newRowBuffer;
+  }
+
+  /** Thuộc tính thêm cho <tr> dữ liệu (draggable + class đã sửa) */
+  _rowExtraAttrs(key) {
+    return this._canRowDrag() ? ' draggable="true"' : '';
+  }
+  _rowExtraClass(key) {
+    let cls = '';
+    if (this._isRowModified(key)) cls += ' apx-row-modified';
+    if (this._canRowDrag()) cls += ' apx-row-draggable';
+    return cls;
+  }
+
+  _bindRowDrag() {
+    const tbody = this._$tbody;
+    let dragKey = null;
+    const clearMarks = () => tbody.querySelectorAll('.apx-drop-before, .apx-drop-after')
+      .forEach(el => el.classList.remove('apx-drop-before', 'apx-drop-after'));
+
+    tbody.addEventListener('dragstart', e => {
+      if (!this._canRowDrag()) return;
+      const tr = e.target.closest?.('.apx-row[data-key]');
+      if (!tr) return;
+      dragKey = tr.dataset.key;
+      tr.classList.add('apx-row-dragging');
+      e.dataTransfer.effectAllowed = 'move';
+      try { e.dataTransfer.setData('text/plain', dragKey); } catch (_) { /* IE */ }
+    });
+    tbody.addEventListener('dragover', e => {
+      if (dragKey === null) return;
+      const tr = e.target.closest('.apx-row[data-key]');
+      if (!tr || tr.dataset.key === dragKey) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'move';
+      const r = tr.getBoundingClientRect();
+      const after = e.clientY > r.top + r.height / 2;
+      clearMarks();
+      tr.classList.add(after ? 'apx-drop-after' : 'apx-drop-before');
+    });
+    tbody.addEventListener('dragleave', e => {
+      if (!tbody.contains(e.relatedTarget)) clearMarks();
+    });
+    tbody.addEventListener('drop', e => {
+      if (dragKey === null) return;
+      const tr = e.target.closest('.apx-row[data-key]');
+      e.preventDefault();
+      if (tr && tr.dataset.key !== dragKey) {
+        const after = tr.classList.contains('apx-drop-after');
+        this.moveRow(dragKey, tr.dataset.key, after ? 'after' : 'before');
+      }
+      clearMarks();
+    });
+    tbody.addEventListener('dragend', () => {
+      tbody.querySelector('.apx-row-dragging')?.classList.remove('apx-row-dragging');
+      clearMarks();
+      dragKey = null;
+    });
+  }
+
+  /**
+   * Di chuyển dòng `fromKey` tới trước/sau dòng `toKey` (local data).
+   * Gọi opts.onRowReordered({ row, fromIndex, toIndex, data }).
+   */
+  moveRow(fromKey, toKey, position = 'before') {
+    const data = this._state.allData;
+    const keyOf = r => String(this._getField(r, this.opts.keyField));
+    const from = data.findIndex(r => keyOf(r) === String(fromKey));
+    if (from === -1) return false;
+    const [row] = data.splice(from, 1);
+    let to = data.findIndex(r => keyOf(r) === String(toKey));
+    if (to === -1) { data.splice(from, 0, row); return false; }
+    if (position === 'after') to += 1;
+    data.splice(to, 0, row);
+    // Giữ mảng dataSource gốc cùng thứ tự (refresh() đọc lại từ đây)
+    if (Array.isArray(this.opts.dataSource) && this.opts.dataSource !== data) {
+      this.opts.dataSource.splice(0, this.opts.dataSource.length, ...data);
+    }
+    this._applyAndRender();
+    this.opts.onRowReordered?.({ row, fromIndex: from, toIndex: to, data: [...data] });
+    return true;
+  }
+}
+
 // ── ApexGrid.js ──────────────────────────────────
 /**
  * ApexGrid v2.0 — ApexGrid.js
@@ -8314,6 +8811,7 @@ class ApexGridImportExportMixin {
  * Mỗi module export 1 "mixin class"; method của nó được copy sang
  * ApexGrid.prototype bằng helper mixin() ở cuối file này.
  */
+
 
 
 
@@ -8348,10 +8846,43 @@ class FilterPopupManager {
     };
   }
 
-  open(btn, col) {
+  async open(btn, col) {
     this.close();
     this._currentField = col.field;
+    const token = this._openToken = (this._openToken || 0) + 1;
 
+    let items = await this._customItems(col);
+    if (token !== this._openToken) return;       // đã mở popup khác trong lúc chờ
+    if (!items) items = this._itemsFromData(col);
+    this._showPopup(btn, col, items);
+  }
+
+  /**
+   * Danh sách giá trị khai báo sẵn cho cột (không lấy từ dữ liệu đang có):
+   *   col.filterValues: [v1, v2] | [{ value, text }] | fn({ field, column }) → mảng/Promise
+   * Khi remoteOperations=true và không khai báo, cột lookup dùng toàn bộ
+   * danh sách lookup — vì grid chỉ giữ dữ liệu của trang hiện tại.
+   */
+  async _customItems(col) {
+    let src = col.filterValues;
+    if (typeof src === 'function') {
+      try { src = await src({ field: col.field, column: col }); }
+      catch (err) { console.warn('[ApexGrid] filterValues lỗi:', err); src = null; }
+    }
+    if (!Array.isArray(src) && this.grid._isRemoteOps() && col.lookup?._resolved) {
+      src = col.lookup._resolved.map(d => ({ value: d[col.lookup._vExpr], text: d[col.lookup._dExpr] }));
+    }
+    if (!Array.isArray(src)) return null;
+    return src.map(v => {
+      const o   = (v !== null && typeof v === 'object') ? v : { value: v };
+      const raw = o.value;
+      const key = (raw === null || raw === undefined) ? '__null__' : String(raw);
+      const label = String(o.text ?? o.label ?? (raw === null || raw === undefined || raw === '' ? '(Trống)' : raw));
+      return { key, raw, label, count: null };
+    });
+  }
+
+  _itemsFromData(col) {
     const allData  = this.grid._allData;
     const valueMap = new Map();
 
@@ -8371,10 +8902,12 @@ class FilterPopupManager {
       valueMap.get(key).count++;
     });
 
-    const items = [...valueMap.entries()]
+    return [...valueMap.entries()]
       .map(([key, v]) => ({ key, ...v }))
       .sort((a, b) => a.label.localeCompare(b.label, 'vi'));
+  }
 
+  _showPopup(btn, col, items) {
     const activeSet = this.grid._state.colCheckFilters[col.field];
     this._pending  = activeSet ? new Set(activeSet) : new Set(items.map(i => i.key));
     this._items    = items;
@@ -8437,7 +8970,7 @@ class FilterPopupManager {
       <label class="apx-fp-item" data-key="${esc(item.key)}">
         <input type="checkbox" class="apx-fp-cb" data-key="${esc(item.key)}" ${this._pending.has(item.key) ? 'checked' : ''}>
         <span class="apx-fp-item-label" title="${esc(item.label)}">${esc(item.label)}</span>
-        <span class="apx-fp-item-count">${item.count}</span>
+        <span class="apx-fp-item-count">${item.count ?? ''}</span>
       </label>`).join('');
 
     const checkedCount = vis.filter(i => this._pending.has(i.key)).length;
@@ -8494,6 +9027,7 @@ class FilterPopupManager {
   }
 
   close() {
+    this._openToken = (this._openToken || 0) + 1;   // huỷ popup đang chờ dữ liệu
     this._popup?.remove();
     this._popup = null;
     document.removeEventListener('mousedown', this._outsideHandler);
@@ -8537,10 +9071,14 @@ class ApexGrid {
       allowColumnResize:   true,
       allowColumnChooser:  false,
       importClipboard:     false,
-      allowRowDrag:        false,
-      virtualScrolling:    false,
+      allowRowDrag:        false,  // kéo-thả dòng (local data, khi không sort) → onRowReordered
+      virtualScrolling:    false,  // chỉ render dòng trong viewport (local data, cần height) — tắt phân trang
+      virtualBuffer:       10,     // số dòng đệm trên/dưới viewport khi virtualScrolling
 
       // Editing
+      // 'row'   — bấm ✏ để sửa cả dòng, ✓ để lưu (mặc định)
+      // 'cell'  — bấm vào ô để sửa ô đó; Enter/bấm ra ngoài lưu ngay, Esc huỷ
+      // 'batch' — như 'cell' nhưng gom thay đổi, bấm "Lưu thay đổi" (saveChanges())
       editMode:         'row',     // 'row' | 'cell' | 'batch'
       editType:         'inline',  // 'inline' | 'form' - form shows edit dialog
 
@@ -8587,6 +9125,7 @@ class ApexGrid {
         search: 'Tìm kiếm...', filterPlaceholder: 'Lọc...',
         noData: 'Không có dữ liệu', loading: 'Đang tải...',
         saving: 'Đang lưu...', deleting: 'Đang xóa...',
+        saveChanges: 'Lưu thay đổi', cancelChanges: 'Hủy thay đổi',
         confirmDeleteTitle: 'Xác nhận xóa',
         confirmDeleteMsg: 'Bạn có chắc muốn xóa bản ghi này?',
         confirmDeleteSelectedTitle: 'Xác nhận xóa các dòng đã chọn',
@@ -8623,7 +9162,8 @@ class ApexGrid {
       onLoaded:           null,   // fn({ data, totalCount, elapsedMs }) - fires after data load completes
       onSelectionChanged: null,
       onError:            null,
-      onCellClick:        null,
+      onCellClick:        null,   // fn({ row, key, field, value, column, event })
+      onRowReordered:     null,   // fn({ row, fromIndex, toIndex, data }) — sau khi kéo-thả dòng
 
       ...options,
     };
@@ -8733,6 +9273,7 @@ class ApexGrid {
             ${this.opts.allowSelectedDeleting ? `<button class="apx-btn apx-btn-danger" data-action="delete-selected" style="display:none">🗑 ${L.deleteSelected}</button>` : ''}
             ${this.opts.allowColumnChooser ? `<button class="apx-btn apx-btn-ghost" data-action="column-chooser">⊞ Cột</button>` : ''}
             ${this.opts.importClipboard ? `<button class="apx-btn apx-btn-ghost" data-action="import-clipboard">${L.importClipboard}</button>` : ''}
+            ${this.opts.editMode === 'batch' ? `<button class="apx-btn apx-btn-primary" data-action="batch-save" style="display:none">💾 ${L.saveChanges}</button><button class="apx-btn apx-btn-ghost" data-action="batch-cancel" style="display:none">↶ ${L.cancelChanges}</button>` : ''}
           </div>
           <div class="apx-toolbar-right">
             ${this.opts.allowSearch ? `
@@ -8745,7 +9286,7 @@ class ApexGrid {
 
         <div class="apx-filter-chips" data-role="chips"></div>
 
-        <div class="apx-table-wrap"${this.opts.height ? ` style="height:${this.opts.height};overflow-y:auto"` : ''}>
+        <div class="apx-table-wrap"${this.opts.height ? ` style="height:${esc(this.opts.height)};flex:none;overflow-y:auto"` : ''}>
           <table class="apx-table">
             <thead class="apx-thead">
               <tr class="apx-header-row" data-role="header"></tr>
@@ -8850,6 +9391,7 @@ class ApexGrid {
         editorType:      c.editorType || this._inferEditorType(c),
         editorOptions:   c.editorOptions || {},
         lookup:          c.lookup || null,
+        filterValues:    c.filterValues || null,
         format:          c.format || null,
         cellTemplate:    c.cellTemplate || null,
         editTemplate:    c.editTemplate || null,
@@ -8991,6 +9533,16 @@ class ApexGrid {
     }
 
     s.totalRows = data.length;
+
+    // 5a. Virtual scroll: không phân trang — render theo cửa sổ cuộn
+    if (this._isVirtual()) {
+      s.page = 1;
+      s.displayData = data;
+      this._renderBody();
+      this._renderFooter();
+      this.opts.onDataLoaded && this.opts.onDataLoaded(s.displayData);
+      return;
+    }
 
     // 5. Paginate — kéo page về trang cuối nếu lọc làm giảm số trang
     const maxPage = Math.max(1, Math.ceil(s.totalRows / s.pageSize));
@@ -9156,6 +9708,7 @@ class ApexGrid {
     // (pointer events are attached to _tableWrap and cleaned up automatically)
     
     this._stopLoadingTimer();
+    this._unbindModeEvents();
     // Bỏ mọi response load() còn đang bay về sau khi destroy
     this._refreshSeq = (this._refreshSeq || 0) + 1;
     this._destroyed = true;
@@ -9171,6 +9724,7 @@ mixin(ApexGrid.prototype, ApexGridEventsMixin.prototype);
 mixin(ApexGrid.prototype, ApexGridEditingMixin.prototype);
 mixin(ApexGrid.prototype, ApexGridSelectionMixin.prototype);
 mixin(ApexGrid.prototype, ApexGridImportExportMixin.prototype);
+mixin(ApexGrid.prototype, ApexGridModesMixin.prototype);
 
 // ── TreeList.js ──────────────────────────────────
 /**
@@ -9392,6 +9946,7 @@ class TreeList extends ApexGrid {
  * Toast, Alert Dialog, Progress Bar, Badge, Tooltip — dùng chung toàn bộ thư viện.
  */
 
+
 var _container = null;
 var _toastQueue = [];
 var _isProcessing = false;
@@ -9413,7 +9968,10 @@ function getContainer() {
 class Toast {
   /**
    * @param {object|string} opts
-   * opts.message  - text
+   * opts.message  - text (được escape — an toàn khi chứa dữ liệu từ server)
+   * opts.html     - true → message/icon/action.label được hiểu là HTML
+   *                 (chỉ dùng với nội dung bạn kiểm soát, KHÔNG dùng với
+   *                 dữ liệu từ người dùng/server — nguy cơ XSS)
    * opts.type     - 'success'|'error'|'warning'|'info'
    * opts.duration - ms (default 3000, 0 = permanent)
    * opts.icon     - override icon
@@ -9427,8 +9985,10 @@ class Toast {
       duration = 3000,
       icon,
       action,
-      id       = `toast_${Date.now()}`,
+      html     = false,
+      id       = `toast_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
     } = opts;
+    const t = v => (html ? String(v ?? '') : esc(v));
 
     const icons = { success: '✓', error: '✕', warning: '⚠', info: 'ℹ' };
     const colors = {
@@ -9455,10 +10015,10 @@ class Toast {
 
     el.innerHTML = `
       <span style="color:${c.icon};font-size:15px;font-weight:800;flex-shrink:0;line-height:1.4">
-        ${icon || icons[type]}
+        ${icon ? t(icon) : icons[type]}
       </span>
-      <span style="flex:1;line-height:1.5">${message}</span>
-      ${action ? `<button class="apx-toast-action" style="flex-shrink:0;padding:3px 9px;border-radius:5px;border:1.5px solid ${c.border};background:transparent;color:${c.icon};font-family:inherit;font-size:12px;font-weight:700;cursor:pointer;">${action.label}</button>` : ''}
+      <span style="flex:1;line-height:1.5">${t(message)}</span>
+      ${action ? `<button class="apx-toast-action" style="flex-shrink:0;padding:3px 9px;border-radius:5px;border:1.5px solid ${c.border};background:transparent;color:${c.icon};font-family:inherit;font-size:12px;font-weight:700;cursor:pointer;">${t(action.label)}</button>` : ''}
       <button class="apx-toast-close" style="flex-shrink:0;background:transparent;border:none;color:#94a3b8;cursor:pointer;font-size:14px;line-height:1;padding:0;margin-left:2px;">&times;</button>
     `;
 
@@ -9487,7 +10047,7 @@ class Toast {
   static info(msg, opts = {})    { return Toast.show({ message: msg, type: 'info',    ...opts }); }
 
   static dismiss(id) {
-    const el = document.querySelector(`[data-id="${id}"]`);
+    const el = [...document.querySelectorAll('[data-id]')].find(e => e.dataset.id === String(id));
     if (el) { el.style.opacity = '0'; setTimeout(() => el.remove(), 250); }
   }
 
@@ -9514,7 +10074,9 @@ class ConfirmDialog {
       cancelText = 'Hủy',
       type    = 'warning',  // 'warning'|'danger'|'info'
       width   = 380,
+      html    = false,      // true → title/message là HTML (chỉ nội dung tin cậy)
     } = opts;
+    const t = v => (html ? String(v ?? '') : esc(v));
 
     return new Promise(resolve => {
       const icons   = { warning: '⚠', danger: '🗑', info: 'ℹ' };
@@ -9528,15 +10090,22 @@ class ConfirmDialog {
       backdrop.innerHTML = `
         <div style="background:#fff;border-radius:14px;padding:30px 32px;width:${width}px;max-width:calc(100vw-32px);text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.25);animation:apx-dialog-in .2s cubic-bezier(.34,1.56,.64,1);">
           <div style="font-size:36px;margin-bottom:14px">${icons[type] || '⚠'}</div>
-          <div style="font-size:17px;font-weight:800;color:#0f172a;margin-bottom:8px;font-family:'DM Sans','Segoe UI',system-ui,sans-serif">${title}</div>
-          <div style="font-size:13.5px;color:#64748b;margin-bottom:26px;line-height:1.6;font-family:'DM Sans','Segoe UI',system-ui,sans-serif">${message}</div>
+          <div style="font-size:17px;font-weight:800;color:#0f172a;margin-bottom:8px;font-family:'DM Sans','Segoe UI',system-ui,sans-serif">${t(title)}</div>
+          <div style="font-size:13.5px;color:#64748b;margin-bottom:26px;line-height:1.6;font-family:'DM Sans','Segoe UI',system-ui,sans-serif">${t(message)}</div>
           <div style="display:flex;gap:10px;justify-content:center">
-            <button class="apx-dlg-cancel" style="padding:9px 22px;border-radius:8px;border:1.5px solid #e2e8f0;background:#fff;color:#475569;font-family:inherit;font-size:13.5px;font-weight:700;cursor:pointer;min-width:90px;">${cancelText}</button>
-            <button class="apx-dlg-ok" style="padding:9px 22px;border-radius:8px;border:1.5px solid ${color};background:${color};color:#fff;font-family:inherit;font-size:13.5px;font-weight:700;cursor:pointer;min-width:90px;">${okText}</button>
+            <button class="apx-dlg-cancel" style="padding:9px 22px;border-radius:8px;border:1.5px solid #e2e8f0;background:#fff;color:#475569;font-family:inherit;font-size:13.5px;font-weight:700;cursor:pointer;min-width:90px;">${esc(cancelText)}</button>
+            <button class="apx-dlg-ok" style="padding:9px 22px;border-radius:8px;border:1.5px solid ${color};background:${color};color:#fff;font-family:inherit;font-size:13.5px;font-weight:700;cursor:pointer;min-width:90px;">${esc(okText)}</button>
           </div>
         </div>`;
 
+      let closed = false;
+      const onKey = e => { if (e.key === 'Escape') close(false); };
       const close = (result) => {
+        if (closed) return;
+        closed = true;
+        // Gỡ listener phím trong mọi trường hợp đóng (trước đây chỉ gỡ khi
+        // bấm Escape → rò 1 listener mỗi lần đóng bằng chuột)
+        document.removeEventListener('keydown', onKey);
         backdrop.style.opacity = '0';
         setTimeout(() => { backdrop.remove(); resolve(result); }, 200);
       };
@@ -9544,7 +10113,7 @@ class ConfirmDialog {
       backdrop.querySelector('.apx-dlg-ok').addEventListener('click',     () => close(true));
       backdrop.querySelector('.apx-dlg-cancel').addEventListener('click', () => close(false));
       backdrop.addEventListener('click', e => { if (e.target === backdrop) close(false); });
-      document.addEventListener('keydown', function esc(e) { if (e.key === 'Escape') { close(false); document.removeEventListener('keydown', esc); } });
+      document.addEventListener('keydown', onKey);
 
       // Inject keyframe if not exists
       if (!document.querySelector('#apx-anim-style')) {
@@ -9645,11 +10214,14 @@ class Tooltip {
   }
 }
 
-// Auto-init tooltip on DOMContentLoaded
-if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', () => Tooltip.init());
-} else {
-  Tooltip.init();
+// Auto-init tooltip on DOMContentLoaded — chỉ khi có DOM (cho phép import
+// bundle trên Node/SSR/test runner mà không ném "document is not defined")
+if (typeof document !== 'undefined') {
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => Tooltip.init());
+  } else {
+    Tooltip.init();
+  }
 }
 
 // ═══════════════════════════════════════════════════════════
@@ -10314,12 +10886,13 @@ class ExcelExporter {
 /**
  * ApexGrid v2.0 — AIParser.js
  * Chuyển đổi ngôn ngữ tự nhiên → FilterGroup JSON.
- * Hỗ trợ: Anthropic Claude API (qua claude.ai artifacts) hoặc keyword fallback.
+ * Hỗ trợ: Claude (qua endpoint backend — opts.apiUrl) hoặc keyword fallback.
  *
  * Ví dụ:
  *   "lương trên 30 triệu và phòng Engineering" → { logic:'and', rules:[...] }
  *   "nhân viên senior đang active"             → { logic:'and', rules:[...] }
  */
+
 
 // ── Keyword fallback engine ───────────────────────────────────
 
@@ -10493,13 +11066,23 @@ class AIParser {
   /**
    * @param {object} opts
    * opts.fields   - [{field, label, dataType}] — column definitions for context
-   * opts.useAPI   - boolean — use Anthropic API (requires claude.ai artifact env)
+   * opts.useAPI   - boolean — phân tích bằng Claude qua BACKEND của bạn
+   * opts.apiUrl   - URL endpoint backend (bắt buộc khi useAPI=true). Trình
+   *                 duyệt KHÔNG gọi thẳng api.anthropic.com: làm vậy phải
+   *                 nhúng API key vào frontend (lộ key cho mọi người dùng) và
+   *                 bị chặn CORS. Backend nhận POST { model, max_tokens,
+   *                 system, messages } và gọi Claude bằng SDK chính thức —
+   *                 xem docs/README.md (mục AIParser) để có ví dụ.
+   * opts.headers  - header thêm cho request tới apiUrl (vd CSRF token)
+   * opts.model    - model gửi kèm cho backend (backend có thể bỏ qua)
    */
   constructor(opts = {}) {
     this.opts = {
       fields:  opts.fields  || [],
       useAPI:  opts.useAPI  || false,
-      model:   opts.model   || 'claude-sonnet-4-20250514',
+      apiUrl:  opts.apiUrl  || null,
+      headers: opts.headers || {},
+      model:   opts.model   || 'claude-opus-5-5',
       ...opts,
     };
   }
@@ -10512,7 +11095,12 @@ class AIParser {
   async parse(prompt) {
     if (!prompt?.trim()) return { logic: 'and', rules: [] };
 
-    if (this.opts.useAPI) {
+    if (this.opts.useAPI && !this.opts.apiUrl) {
+      if (!this._warnedNoUrl) {
+        console.warn('[AIParser] useAPI=true nhưng chưa cấu hình apiUrl (endpoint backend) → dùng keyword parser.');
+        this._warnedNoUrl = true;
+      }
+    } else if (this.opts.useAPI) {
       try {
         return await this._parseWithClaude(prompt);
       } catch (e) {
@@ -10578,12 +11166,12 @@ VÍ DỤ SAI (KHÔNG LÀM THEO):
   → SAI: {"rules":[{"field":"name","op":"contains","value":"An lương trên 38 triệu"}]}
   (sai vì gộp toàn bộ phần sau vào 1 rule duy nhất, bỏ sót rule salary)`;
 
-    const response = await fetch('https://api.anthropic.com/v1/messages', {
+    const response = await fetch(this.opts.apiUrl, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...this.opts.headers },
       body: JSON.stringify({
         model: this.opts.model,
-        max_tokens: 512,
+        max_tokens: 1024,
         system: systemPrompt,
         messages: [{ role: 'user', content: prompt }],
       }),
@@ -10591,7 +11179,11 @@ VÍ DỤ SAI (KHÔNG LÀM THEO):
 
     if (!response.ok) throw new Error(`API ${response.status}`);
     const data = await response.json();
-    const text = data.content?.find(b => b.type === 'text')?.text || '';
+    // Backend có thể trả nguyên Message của Claude ({ content: [...] })
+    // hoặc gọn { text: '...' }
+    const text = typeof data?.text === 'string'
+      ? data.text
+      : (data?.content?.find?.(b => b.type === 'text')?.text || '');
     const clean = text.replace(/```json|```/g, '').trim();
 
     try {
@@ -10890,8 +11482,11 @@ class AISearchBar {
     };
 
     this._parser = this.opts.parser || new AIParser({
-      fields:  opts.fields || [],
-      useAPI:  opts.useAPI || false,
+      fields:  opts.fields  || [],
+      useAPI:  opts.useAPI  || false,
+      apiUrl:  opts.apiUrl  || null,
+      headers: opts.headers || {},
+      ...(opts.model ? { model: opts.model } : {}),
     });
 
     this._build();
@@ -10901,7 +11496,7 @@ class AISearchBar {
     this.el.innerHTML = `
       <div class="apx-ai-bar">
         <div class="apx-ai-icon" title="AI Search">🤖</div>
-        <input class="apx-ai-input" type="text" placeholder="${this.opts.placeholder}" autocomplete="off" spellcheck="false">
+        <input class="apx-ai-input" type="text" placeholder="${esc(this.opts.placeholder)}" autocomplete="off" spellcheck="false">
         <button class="apx-ai-parse-btn" title="Parse (Enter)">→</button>
         <div class="apx-ai-status" style="display:none">
           <div class="apx-ai-spinner"></div>
@@ -10934,7 +11529,7 @@ class AISearchBar {
       this._$result.style.display = 'block';
       this._$result.innerHTML = `
         <div class="apx-ai-parsed-label">Đã hiểu:</div>
-        <code class="apx-ai-parsed-json">${JSON.stringify(filter, null, 2)}</code>
+        <code class="apx-ai-parsed-json">${esc(JSON.stringify(filter, null, 2))}</code>
         <button class="apx-ai-apply-btn">✓ Áp dụng filter này</button>
         <button class="apx-ai-clear-btn">✕</button>
       `;
@@ -10947,7 +11542,7 @@ class AISearchBar {
       });
     } catch (err) {
       this._$result.style.display = 'block';
-      this._$result.innerHTML = `<div class="apx-ai-error">✕ Không thể phân tích: ${err.message}</div>`;
+      this._$result.innerHTML = `<div class="apx-ai-error">✕ Không thể phân tích: ${esc(err.message)}</div>`;
     } finally {
       this._$btn.disabled    = false;
       this._$status.style.display = 'none';
