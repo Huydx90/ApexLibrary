@@ -1678,14 +1678,16 @@ Tooltip động (JS attach)
 <tr><td>sheetName</td><td>string</td><td>Tên sheet trong Excel</td></tr>
 </table>
 <div class="manual-code"><span class="c">// Export toàn bộ data</span>
-ExcelExporter.<span class="b">export</span>({
-  data: myArray,
-  columns: [
-    { field: <span class="v">'name'</span>,   caption: <span class="v">'Họ tên'</span>,   dataType: <span class="v">'string'</span> },
-    { field: <span class="v">'salary'</span>, caption: <span class="v">'Lương'</span>,    dataType: <span class="v">'number'</span> },
-  ],
-  fileName: <span class="v">'danh-sach-nhan-vien'</span>,
-  sheetName: <span class="v">'Nhân viên'</span>
+<span class="k">await</span> ExcelExporter.<span class="b">export</span>({
+  filename: <span class="v">'danh-sach-nhan-vien.xlsx'</span>,
+  sheets: [{
+    name: <span class="v">'Nhân viên'</span>,
+    columns: [
+      { header: <span class="v">'Họ tên'</span>, field: <span class="v">'name'</span>,   dataType: <span class="v">'string'</span> },
+      { header: <span class="v">'Lương'</span>,  field: <span class="v">'salary'</span>, dataType: <span class="v">'number'</span> },
+    ],
+    rows: myArray,
+  }],
 });
 
 <span class="c">// Export từ ApexGrid (tích hợp sẵn qua nút toolbar)</span>
@@ -1726,14 +1728,14 @@ grid.<span class="b">exportCSV</span>(); <span class="c">// hoặc bật allowEx
 </div>
 <div class="panel-manual-body">
 <div class="manual-code"><span class="c">// Keyword fallback (không cần API)</span>
-<span class="k">const</span> filter = AIParser.<span class="b">parse</span>(<span class="v">'lương trên 30 triệu và active'</span>, fields);
+<span class="k">const</span> parser = <span class="k">new</span> <span class="b">AIParser</span>({ fields });
+<span class="k">const</span> filter = <span class="k">await</span> parser.<span class="b">parse</span>(<span class="v">'lương trên 30 triệu và active'</span>);
 <span class="c">// → { logic:'and', rules:[{field:'salary',op:'>',value:30000000}, ...] }</span>
 
-<span class="c">// Tích hợp vào QueryBuilder</span>
-<span class="k">const</span> result = <span class="k">await</span> AIParser.<span class="b">parseWithAI</span>(<span class="v">'nhân viên senior phòng kỹ thuật'</span>, {
-  fields, apiKey: <span class="v">'sk-...'</span>  <span class="c">// optional — bỏ qua để dùng keyword</span>
-});
-qb.<span class="b">setValue</span>(result.filterGroup);</div>
+<span class="c">// Dùng Claude qua backend của bạn (KHÔNG đặt API key ở trình duyệt)</span>
+<span class="k">const</span> aiParser = <span class="k">new</span> <span class="b">AIParser</span>({ fields, useAPI: <span class="k">true</span>, apiUrl: <span class="v">'/api/ai-filter'</span> });
+<span class="k">const</span> result = <span class="k">await</span> aiParser.<span class="b">parse</span>(<span class="v">'nhân viên senior phòng kỹ thuật'</span>);
+qb.<span class="b">setValue</span>(result);</div>
 </div>
 </div>
 <div class="panel-demo">
@@ -1831,6 +1833,7 @@ Toast, ConfirmDialog, ProgressBar,
 DataSource, TypeSystem, ValidationEngine, StateManager,
 Sparkline, DonutChart, MiniBarChart,
 Badge, Tooltip,
+AIParser, ExcelExporter,
 } = window.ApexGridV2 ?? {};
 
 // ── Sidebar scroll spy ────────────────────────────────
@@ -2670,32 +2673,43 @@ const EXPORT_DATA = Array.from({ length: 20 }, (_, i) => ({
   joinDate: `202${(i % 4) + 1}-${String((i % 12) + 1).padStart(2,'0')}-01`,
 }));
 
-function excelExportAll() {
+async function excelExportAll() {
   if (!ExcelExporter) {
     document.getElementById('excel-out').textContent = '⚠ ExcelExporter không có trong bundle — dùng nút Export CSV trên Grid toolbar';
     xlsLog('error', 'ExcelExporter not found in bundle');
     return;
   }
   xlsLog('export', `fileName=nhan-vien-full, ${EXPORT_DATA.length} rows, auto columns`);
-  ExcelExporter.export({ data: EXPORT_DATA, fileName: 'nhan-vien-full', sheetName: 'Nhân viên' });
+  // Tự sinh cột từ các key của dòng đầu tiên
+  const columns = Object.keys(EXPORT_DATA[0]).map(field => ({
+    header: field, field,
+    dataType: typeof EXPORT_DATA[0][field] === 'number' ? 'number' : 'string',
+  }));
+  await ExcelExporter.export({
+    filename: 'nhan-vien-full.xlsx',
+    sheets: [{ name: 'Nhân viên', columns, rows: EXPORT_DATA, freezeRows: 1 }],
+  });
   document.getElementById('excel-out').textContent = `✅ Exported ${EXPORT_DATA.length} rows → nhan-vien-full.xlsx`;
 }
-function excelExportSelected() {
+async function excelExportSelected() {
   if (!ExcelExporter) {
     document.getElementById('excel-out').textContent = '⚠ ExcelExporter không có trong bundle — dùng nút Export CSV trên Grid toolbar';
     xlsLog('error', 'ExcelExporter not found in bundle');
     return;
   }
   xlsLog('export', `fileName=nhan-vien-selected, 3 fields, ${EXPORT_DATA.length} rows`);
-  ExcelExporter.export({
-    data: EXPORT_DATA,
-    columns: [
-      { field: 'name', caption: 'Họ tên', dataType: 'string' },
-      { field: 'dept', caption: 'Phòng ban', dataType: 'string' },
-      { field: 'salary', caption: 'Lương (VND)', dataType: 'number' },
-    ],
-    fileName: 'nhan-vien-selected',
-    sheetName: 'DS Lọc',
+  await ExcelExporter.export({
+    filename: 'nhan-vien-selected.xlsx',
+    sheets: [{
+      name: 'DS Lọc',
+      columns: [
+        { header: 'Họ tên',      field: 'name',   dataType: 'string' },
+        { header: 'Phòng ban',   field: 'dept',   dataType: 'string' },
+        { header: 'Lương (VND)', field: 'salary', dataType: 'number' },
+      ],
+      rows: EXPORT_DATA,
+      freezeRows: 1,
+    }],
   });
   document.getElementById('excel-out').textContent = `✅ Exported 3 fields, ${EXPORT_DATA.length} rows → nhan-vien-selected.xlsx`;
 }
@@ -2711,7 +2725,7 @@ const AI_FIELDS = [
   { field: 'score',  label: 'Điểm',     dataType: 'number' },
 ];
 
-function aiParse() {
+async function aiParse() {
   const input = document.getElementById('ai-input').value.trim();
   if (!input) return;
   aiLog('parse', `"${input}"`);
@@ -2722,9 +2736,9 @@ function aiParse() {
     return;
   }
   try {
-    const result = AIParser.parse ? AIParser.parse(input, AI_FIELDS)
-                 : AIParser.parseKeywords ? AIParser.parseKeywords(input, AI_FIELDS)
-                 : null;
+    // AIParser là class: tạo instance rồi gọi parse() (async).
+    // Không truyền useAPI → dùng keyword parser, không cần backend.
+    const result = await new AIParser({ fields: AI_FIELDS }).parse(input);
     if (result) {
       out.textContent = JSON.stringify(result, null, 2);
       out.classList.add('green');
