@@ -6,9 +6,11 @@ Một thư viện DataGrid chuyên nghiệp lấy cảm hứng từ DevExpress, 
 
 ![License](https://img.shields.io/badge/license-MIT-blue.svg)
 ![Version](https://img.shields.io/badge/version-2.0.0-green.svg)
-![Size](https://img.shields.io/badge/size-220KB-informational.svg)
+![Size](https://img.shields.io/badge/size-500KB_unminified-informational.svg)
 
 ---
+
+Tài liệu khác: [Hướng dẫn sử dụng chi tiết](docs/APEX_LIBRARY_USAGE_GUIDE.md) · [Chuyển từ DevExpress sang Apex](docs/MIGRATION_GUIDE_DEVEXPRESS_TO_APEX.md) · [Ví dụ](docs/examples/)
 
 ## 📑 Mục lục
 
@@ -128,7 +130,7 @@ const grid = new ApexGrid('#gridContainer', {
 | `dataSource` | Array \| string | `[]` | Dữ liệu (array hoặc URL API) |
 | `keyField` | string | `'id'` | Khóa chính |
 | `columns` | Array | `[]` | Định nghĩa cột |
-| `height` | string | `null` | Chiều cao grid |
+| `height` | string | `null` | Chiều cao vùng dữ liệu (vd `'400px'`), cuộn bên trong |
 | `pageSize` | number | `20` | Số dòng/trang |
 | `pageSizeOptions` | Array | `[10,20,50,100]` | Các lựa chọn pageSize |
 | `allowEditing` | boolean | `true` | Cho phép sửa |
@@ -146,7 +148,13 @@ const grid = new ApexGrid('#gridContainer', {
 | `rowAlternate` | boolean | `true` | Màu xen kẽ dòng |
 | `density` | string | `'normal'` | Mật độ: compact, normal, comfortable |
 | `stateStoreKey` | string | `null` | Key lưu state vào localStorage |
-| `editMode` | string | `'row'` | Chế độ sửa: row, cell, batch |
+| `editMode` | string | `'row'` | Chế độ sửa: `row`, `cell`, `batch` — xem [Chế độ nâng cao](#chế-độ-nâng-cao) |
+| `remoteOperations` | boolean | `false` | Server xử lý paging/sort/filter — xem [Remote DataSource](#remote-datasource) |
+| `virtualScrolling` | boolean | `false` | Chỉ render dòng trong vùng nhìn thấy (local data, cần `height`) |
+| `virtualBuffer` | number | `10` | Số dòng đệm trên/dưới khi `virtualScrolling` |
+| `allowRowDrag` | boolean | `false` | Kéo-thả để sắp xếp dòng (local data, khi không sort) |
+| `onCellClick` | function | `null` | `({ row, key, field, value, column, event }) => {}` |
+| `onRowReordered` | function | `null` | `({ row, fromIndex, toIndex, data }) => {}` — sau khi kéo-thả dòng |
 
 ### Cấu hình cột (Column Options)
 
@@ -192,10 +200,68 @@ columns: [
     },
     
     // CSS class tùy chỉnh
-    cssClass: 'salary-cell'
+    cssClass: 'salary-cell',
+
+    // Danh sách giá trị cho filter popup (mặc định lấy từ dữ liệu đang có).
+    // Mảng giá trị, mảng { value, text }, hoặc hàm (có thể async).
+    // Nên khai báo khi remoteOperations = true (grid chỉ giữ trang hiện tại);
+    // cột lookup khi đó tự dùng toàn bộ danh sách lookup.
+    filterValues: async ({ field }) => (await fetch(`/api/distinct/${field}`)).json()
   }
 ]
 ```
+
+### Chế độ nâng cao
+
+#### Virtual scrolling
+
+```javascript
+new ApexGrid('#grid', {
+  dataSource: bigArray,          // vd 100.000 dòng
+  height: '500px',               // bắt buộc
+  virtualScrolling: true,        // không phân trang, chỉ render dòng đang thấy
+});
+grid.scrollToRow(key);           // cuộn tới dòng theo key
+```
+
+Chỉ áp dụng cho dữ liệu local (với `remoteOperations: true` grid vẫn phân trang). Khi đang sửa một dòng, vùng render tạm giữ nguyên để không mất editor.
+
+#### Sửa theo ô — `editMode: 'cell'`
+
+Bấm vào một ô để sửa riêng ô đó. **Enter** hoặc bấm ra ngoài → lưu ngay (gọi `onRowSaved` / `editAjax` / `CustomStore` như chế độ `row`), **Esc** → huỷ. Nút ✏ vẫn sửa cả dòng.
+
+#### Sửa hàng loạt — `editMode: 'batch'`
+
+Sửa từng ô như chế độ `cell`, nhưng thay đổi chỉ được ghi tạm (dòng đã sửa có vạch đánh dấu). Toolbar hiện nút **Lưu thay đổi (n)** / **Hủy thay đổi**.
+
+```javascript
+const grid = new ApexGrid('#grid', {
+  editMode: 'batch',
+  onRowsSaved: (rows, action) => fetch('/api/users/bulk', {   // gọi 1 lần cho cả lô
+    method: 'PUT', body: JSON.stringify(rows),
+  }),
+});
+
+grid.hasChanges();     // còn thay đổi chưa lưu?
+grid.getChanges();     // [{ key, data }]
+await grid.saveChanges();
+grid.cancelChanges();  // khôi phục dữ liệu gốc
+```
+
+Thứ tự gửi khi `saveChanges()`: `dataSource.store.update` (từng dòng) → `editAjax.updateUrl` (PUT từng dòng) → `onRowsSaved(rows, 'update')` → `onRowSaved(row, 'update')` từng dòng. Lỗi → giữ nguyên thay đổi để lưu lại. Thêm mới / xoá dòng vẫn thực hiện ngay như chế độ `row`.
+
+#### Kéo-thả dòng — `allowRowDrag: true`
+
+```javascript
+new ApexGrid('#grid', {
+  dataSource: items,
+  allowRowDrag: true,
+  onRowReordered: ({ row, fromIndex, toIndex, data }) => saveOrder(data.map(r => r.id)),
+});
+grid.moveRow(fromKey, toKey, 'after');   // hoặc 'before'
+```
+
+Chỉ bật khi dữ liệu local, không có sort và không đang sửa dòng.
 
 ### Methods
 
@@ -210,7 +276,10 @@ const row = grid._findRow(1);  // Tìm row theo key
 // Gán dữ liệu mới
 grid.setData(newDataArray);
 
-// Xóa filters
+// Áp dụng FilterGroup (từ QueryBuilder / AIParser) — xem mục grid.applyFilter
+grid.applyFilter({ logic: 'and', rules: [{ field: 'salary', op: '>', value: 30e6 }] });
+
+// Xóa filters (gồm cả bộ lọc applyFilter)
 grid.clearFilters();
 
 // Xuất CSV
@@ -275,6 +344,17 @@ const grid = new ApexGrid('#grid', {
   columns: [...]
 });
 ```
+
+- `remoteOperations: true` — **server xử lý paging/sort/filter/search**. Mỗi lần đổi trang, sort, gõ ô lọc/tìm kiếm hoặc chọn filter popup, grid gọi lại API với:
+  - `skip`, `take` — vị trí và số dòng của trang
+  - `sort` — `[{ field, dir: 'asc'|'desc' }]`
+  - `filter` — `[{ field, op: 'contains', value }]` cho ô lọc text, `[{ field, op: 'anyof', value: [...] }]` cho filter popup
+  - `search` — từ khoá ô tìm kiếm toàn cục
+
+  (GET: gửi qua query string, `sort`/`filter` là JSON; POST: gửi trong body.) Server trả về `{ data: [...], totalCount: N }` — khai báo `dataField: 'data'`, `totalField: 'totalCount'` khi dùng `dataSource: { url, dataField, totalField }`. Pager dùng `totalCount` của server.
+  > Lưu ý: danh sách giá trị trong filter popup chỉ lấy từ trang đang hiển thị.
+- `remoteOperations: false` (mặc định) — coi dữ liệu server trả về là **toàn bộ** tập dữ liệu; paging/sort/filter làm ở client.
+- Response về muộn của request cũ (vd gõ tìm kiếm nhanh) tự động bị bỏ qua, không đè kết quả mới.
 
 ### State Persistence
 
@@ -695,6 +775,7 @@ Toast.show({
   type: 'success',           // success, error, warning, info
   duration: 3000,            // ms, 0 = không tự đóng
   icon: '✓',                 // Icon tùy chỉnh
+  html: false,               // true → message là HTML (chỉ nội dung tin cậy)
   
   // Action button
   action: {
@@ -705,6 +786,8 @@ Toast.show({
   }
 });
 ```
+
+> `message` được escape mặc định nên an toàn khi chứa dữ liệu từ server/người dùng. Cần định dạng HTML (vd `<b>`) thì truyền `html: true` — chỉ với nội dung bạn kiểm soát. `ConfirmDialog.show` có option `html` tương tự cho `title`/`message`.
 
 ### Methods
 
@@ -750,7 +833,8 @@ const result = await ConfirmDialog.show({
   okText: 'Lưu',
   cancelText: 'Không lưu',
   type: 'warning',    // warning, danger, info
-  width: 400
+  width: 400,
+  html: false         // true → title/message là HTML (chỉ nội dung tin cậy)
 });
 
 console.log(result);  // true hoặc false
@@ -942,7 +1026,13 @@ await ExcelExporter.export({
 
 ## 🤖 AIParser & AISearchBar
 
-Tìm kiếm bằng ngôn ngữ tự nhiên.
+Chuyển câu lệnh ngôn ngữ tự nhiên thành `FilterGroup` (`{ logic, rules }`) — cùng định dạng với `QueryBuilder` — bằng **model AI do bạn cấu hình**.
+
+AIParser **không** tự đoán câu bằng từ khoá: thư viện không biết nghiệp vụ của bạn, mọi bộ luật cứng đều sai ở đâu đó. AIParser chỉ là lớp tích hợp:
+
+1. dựng prompt từ danh sách cột (`fields`) — thay được bằng `systemPrompt`
+2. gửi request tới backend của bạn (`apiUrl`) hoặc qua hàm `transport` tuỳ ý
+3. kiểm tra kết quả model trả về theo `fields`: bỏ cột / toán tử không tồn tại, ép kiểu giá trị (số, boolean, mảng cho `between`/`anyof`) trước khi đưa cho grid
 
 ### AIParser
 
@@ -951,34 +1041,100 @@ const { AIParser } = ApexGridV2;
 
 const parser = new AIParser({
   fields: [
-    { field: 'name', label: 'họ tên', dataType: 'string' },
-    { field: 'salary', label: 'lương', dataType: 'currency' },
-    { field: 'level', label: 'cấp độ', dataType: 'string' }
+    { field: 'name',   label: 'Họ tên', dataType: 'string' },
+    { field: 'salary', label: 'Lương',  dataType: 'currency' },
+    { field: 'level',  label: 'Cấp độ', dataType: 'enum', values: ['junior', 'senior'] },
+    { field: 'dept',   label: 'Phòng ban', dataType: 'number',
+      description: '1=Kỹ thuật, 2=Kinh doanh, 3=HR' },   // gợi ý thêm cho model
   ],
-  useAPI: false  // true để dùng Claude API
+  apiUrl: '/api/ai-filter',                   // endpoint backend của bạn
+  headers: { 'X-CSRF-TOKEN': csrfToken },      // tuỳ chọn
 });
 
-// Parse câu lệnh
-const filter = await parser.parse('lương trên 30 triệu và senior');
-// Result: { logic: 'and', rules: [{ field: 'salary', op: '>=', value: 30000000 }, ...] }
+const filter = await parser.parse('lương trên 30 triệu và phòng kỹ thuật');
+// → { logic: 'and', rules: [{ field: 'salary', op: '>', value: 30000000 },
+//                           { field: 'dept', op: '=', value: 1 }] }
+grid.applyFilter(filter);   // hoặc queryBuilder.setValue(filter)
 ```
+
+| Option | Mô tả |
+|--------|-------|
+| `fields` | `[{ field, label, dataType, values?, description? }]` — mô tả cột cho model và để kiểm tra kết quả |
+| `apiUrl` | Endpoint backend. AIParser gửi `POST` body `{ model, max_tokens, system, messages }` |
+| `headers` | Header thêm cho request tới `apiUrl` |
+| `transport` | `async (request) => response` — tự gửi request thay cho `apiUrl` (axios, SignalR, SDK nội bộ...) |
+| `model` | Tên model gửi kèm cho backend (mặc định `'claude-opus-5-5'`; backend có thể bỏ qua) |
+| `maxTokens` | Mặc định `1024` |
+| `systemPrompt` | `string` hoặc `(fields) => string` — thay prompt mặc định (thêm thuật ngữ, ví dụ theo nghiệp vụ) |
+| `fallback` | `async (prompt, error) => FilterGroup` — dùng khi gọi model lỗi. Không khai báo → `parse()` ném lỗi |
+
+Response chấp nhận: nguyên `Message` của Claude (`{ content: [...] }`), `{ text: '...' }`, chuỗi JSON (kể cả bọc ` ```json `), hoặc chính `FilterGroup`.
+
+Methods: `parse(prompt)`, `buildRequest(prompt)` (xem request sẽ gửi — tiện debug), `getSystemPrompt()`, `validate(filterGroup)`, `isConfigured()`. Kết quả `parse()` có thuộc tính `dropped` (không enumerable) liệt kê các rule model trả về nhưng bị bỏ.
+
+#### Backend mẫu (Node.js + `@anthropic-ai/sdk`)
+
+Trình duyệt **không** gọi thẳng API của nhà cung cấp AI (phải nhúng API key vào frontend → lộ key). Backend giữ key (đọc từ biến môi trường `ANTHROPIC_API_KEY`) và chuyển tiếp:
+
+```javascript
+import express from 'express';
+import Anthropic from '@anthropic-ai/sdk';
+
+const app = express();
+const client = new Anthropic();               // đọc ANTHROPIC_API_KEY
+app.use(express.json());
+
+app.post('/api/ai-filter', async (req, res) => {
+  const { system, messages } = req.body;
+  // Chỉ nhận câu lệnh của người dùng — model và giới hạn token do server quyết định
+  const prompt = String(messages?.[0]?.content ?? '').slice(0, 500);
+  try {
+    const msg = await client.messages.create({
+      model: 'claude-opus-5-5',
+      max_tokens: 1024,
+      output_config: { effort: 'low' },        // tác vụ chuyển câu lệnh → JSON đơn giản
+      system: String(system ?? ''),
+      messages: [{ role: 'user', content: prompt }],
+    });
+    if (msg.stop_reason === 'refusal') return res.status(422).json({ error: 'refused' });
+    const text = msg.content.find(b => b.type === 'text')?.text ?? '';
+    res.json({ text });
+  } catch (err) {
+    if (err instanceof Anthropic.RateLimitError) return res.status(429).json({ error: 'rate_limited' });
+    if (err instanceof Anthropic.APIError) return res.status(502).json({ error: `upstream ${err.status}` });
+    res.status(500).json({ error: 'internal' });
+  }
+});
+```
+
+> Backend nên xác thực người dùng và giới hạn tần suất gọi. Nếu không muốn tin `system` từ client, dựng system prompt ngay trên server.
 
 ### AISearchBar
 
 ```javascript
-const { AISearchBar, AIParser } = ApexGridV2;
+const { AISearchBar } = ApexGridV2;
 
-const parser = new AIParser({ fields: [...] });
-
-const searchBar = new AISearchBar('#searchContainer', {
-  parser: parser,
-  placeholder: '🤖 Tìm kiếm tự nhiên... (VD: "lương > 30tr")',
-  onFilter: (filter) => {
-    // Apply filter to grid
-    grid.applyFilter(filter);
-  }
+new AISearchBar('#searchContainer', {
+  parser,                                    // AIParser ở trên
+  placeholder: '🤖 Tìm kiếm tự nhiên...',
+  onFilter: filter => grid.applyFilter(filter),
 });
 ```
+
+Không truyền `parser` thì có thể truyền thẳng các option của AIParser (`fields`, `apiUrl`, `transport`...). Lỗi (chưa cấu hình, backend lỗi, model trả sai) hiển thị ngay dưới ô tìm kiếm.
+
+### grid.applyFilter
+
+```javascript
+grid.applyFilter({ logic: 'or', rules: [
+  { field: 'salary', op: 'between', value: [20e6, 30e6] },
+  { logic: 'and', rules: [{ field: 'active', op: '=', value: false }] },
+] });
+grid.getFilter();            // FilterGroup đang áp dụng
+grid.clearAdvancedFilter();  // hoặc bấm × trên chip "Bộ lọc"
+```
+
+Kết hợp (AND) với ô lọc, tìm kiếm và filter popup. Với `remoteOperations: true`, FilterGroup được gửi lên server trong tham số `filter` dưới dạng một nhóm lồng `{ logic, rules }`.
 
 ---
 
@@ -1250,29 +1406,34 @@ node build.js
 node build.js --watch
 ```
 
+### Chạy test
+
+```bash
+npm install   # cài vitest (chỉ cần 1 lần)
+npm test      # chạy tests/*.test.js
+```
+
 ### Cấu trúc thư mục
 
 ```
-apex-library/
-├── apexgrid-v2.bundle.js
-├── build.js
-├── demo.html
+ApexLibrary/                  (root repo)
+├── apexgrid-v2.bundle.js     bundle build sẵn (node build.js)
+├── build.js                  script đóng gói
+├── build-apexgrid.cmd        build + copy sang ..\1. WebACS\wwwroot\lib\apex
+├── index.js                  danh sách export public (nguồn cho bundle)
+├── package.json              npm test (vitest)
+├── demo.html, apexgrid-demo.html
+├── core/                     DataSource, CustomStore, TypeSystem, StateManager, ValidationEngine
+├── ui/                       ApexGrid (+ .rendering/.events/.editing/.selection/.importExport/.modes),
+│                             TreeList, ApexForm, QueryBuilder, AIParser, ExcelExporter, ...
+├── editors/                  TextBox, NumberBox, ComboBox, DateBox, ...
+├── css/                      theme.css, form.css
 ├── README.md
-├── core/
-│   ├── DataSource.js
-│   ├── StateManager.js
-│   ├── TypeSystem.js
-│   └── ValidationEngine.js
-├── ui/
-│   ├── ApexGrid.js
-│   ├── ApexForm.js
-│   └── ...
-├── editors/
-│   └── Editors.js
-└── css/
-    ├── theme.css
-    └── form.css
+├── docs/                     hướng dẫn sử dụng, hướng dẫn chuyển từ DevExpress, examples/
+└── tests/                    vitest (+ jsdom)
 ```
+
+> `build-apexgrid.cmd` copy sang `..\1. WebACS\wwwroot\lib\apex` tính từ thư mục chứa script — đặt repo này cạnh thư mục `1. WebACS`.
 
 ---
 

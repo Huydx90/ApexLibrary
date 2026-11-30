@@ -657,7 +657,7 @@ body { font-family: 'DM Sans', system-ui, sans-serif; background: var(--page-bg)
           <span class="card-title">Virtual Scroll Demo</span>
           <div style="display:flex;gap:7px">
             <button class="apx-btn apx-btn-add" id="vs-gen">⚡ Generate 50k rows</button>
-            <button class="apx-btn apx-btn-ghost" id="vs-jump">→ Jump to row 25,000</button>
+            <button class="apx-btn apx-btn-ghost" id="vs-jump">→ Cuộn tới dòng 25,000</button>
           </div>
         </div>
         <div id="grid-vs" style="height:400px"></div>
@@ -1254,7 +1254,7 @@ body { font-family: 'DM Sans', system-ui, sans-serif; background: var(--page-bg)
     <section class="section" id="ai-search">
       <div class="section-head">
         <div class="section-title"><span class="section-icon">🤖</span>AI Natural Language Search</div>
-        <div class="section-desc">Gõ tiếng Việt tự nhiên → tự động chuyển thành FilterGroup → áp dụng lên grid. Thử: <em>"lương trên 40 triệu"</em>, <em>"nhân viên senior"</em>, <em>"phòng ban 1"</em></div>
+        <div class="section-desc">Gõ tiếng Việt tự nhiên → model AI (qua backend của bạn) chuyển thành FilterGroup → <code>grid.applyFilter()</code>. Demo cần backend: đặt <code>window.APEX_AI_URL = '/api/ai-filter'</code> trước khi tải trang (xem README.md, mục AIParser).</div>
       </div>
       <div class="card">
         <div class="card-head"><span class="card-title">AI Search → Grid Filter</span><span class="card-tag">AIParser · AISearchBar</span></div>
@@ -2214,12 +2214,11 @@ document.getElementById('vs-gen')?.addEventListener('click', () => {
     dataSource: big,
     keyField: 'id',
     height: '400px',
+    virtualScrolling: true,   // chỉ render các dòng đang nhìn thấy, không phân trang
     allowEditing: false,
     allowAdding: false,
     allowDeleting: false,
     allowFilterPopup: false,
-    pageSize: 50,
-    pageSizeOptions: [25, 50, 100, 200],
     columns: [
       { field:'id', caption:'#', width:70, align:'center' },
       { field:'name', caption:'Tên' },
@@ -2233,8 +2232,8 @@ document.getElementById('vs-gen')?.addEventListener('click', () => {
 });
 document.getElementById('vs-jump')?.addEventListener('click', () => {
   if(!vsGrid) { Toast.warning('Bấm Generate trước'); return; }
-  vsGrid.goToPage(500);
-  Toast.info('Trang 500 (~row 25,000)');
+  vsGrid.scrollToRow(25000);
+  Toast.info('Đã cuộn tới dòng 25,000');
 });
 
 // ── VirtualScroll standalone (dùng trực tiếp, không qua ApexGrid) ──
@@ -3290,32 +3289,22 @@ const aiGrid = new ApexGrid('#grid-ai', {
 });
 
 const aiParser = new AIParser({
+  // Mô tả cột cho model; values / description giúp model chọn đúng giá trị
   fields: [
-    { field:'name',   label:'tên',       dataType:'string'   },
-    { field:'salary', label:'lương',     dataType:'currency' },
-    { field:'level',  label:'cấp độ',   dataType:'string'   },
-    { field:'status', label:'trạng thái',dataType:'string'   },
-    { field:'dept',   label:'phòng ban', dataType:'number'   },
+    { field:'name',   label:'tên',        dataType:'string'   },
+    { field:'salary', label:'lương',      dataType:'currency' },
+    { field:'level',  label:'cấp độ',     dataType:'enum', values:['junior','mid','senior','lead'] },
+    { field:'status', label:'trạng thái', dataType:'number', description: statusList.map(s => `${s.id}=${s.name}`).join(', ') },
+    { field:'dept',   label:'phòng ban',  dataType:'number', description: deptList.map(d => `${d.id}=${d.name}`).join(', ') },
   ],
-  useAPI: false,
+  apiUrl: window.APEX_AI_URL || null,      // endpoint backend gọi model
 });
 
 new AISearchBar('#ai-search-bar', {
   parser: aiParser,
   onFilter: (filter) => {
-    // Apply filter to the AI grid
-    aiGrid.clearFilters();
-    if (filter?.rules?.length) {
-      // Convert QueryBuilder-style filter to text filters for demo
-      filter.rules.forEach(rule => {
-        if (rule.field && rule.value !== undefined && rule.value !== '') {
-          aiGrid._state.colFilters[rule.field] = String(rule.value);
-        }
-      });
-      aiGrid._state.page = 1;
-      aiGrid._applyAndRender();
-      Toast.success(`🤖 Đã áp dụng ${filter.rules.length} điều kiện lọc`);
-    }
+    aiGrid.applyFilter(filter);            // FilterGroup đã được AIParser kiểm tra theo fields
+    Toast.success(`🤖 Đã áp dụng ${filter.rules.length} điều kiện lọc`);
   },
 });
 

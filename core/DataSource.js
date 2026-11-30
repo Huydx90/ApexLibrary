@@ -39,6 +39,8 @@ export class DataSource {
     this._total     = this._store.length;
     this._cache     = null;
     this._loading   = false;
+    this._pending   = 0;     // số request load() đang chạy
+    this._loadSeq   = 0;     // tăng mỗi lần load() — để caller bỏ kết quả cũ
     this._listeners = {};
   }
 
@@ -63,7 +65,12 @@ export class DataSource {
    * @param {boolean} params.requireTotalCount
    */
   async load(params = {}) {
-    if (this._loading) return { data: [], totalCount: 0 };
+    // Trước đây: đang load thì trả ngay { data: [] } cho lần gọi sau → grid
+    // hiển thị trống rồi bị kết quả CŨ của request đầu đè lên (vd gõ tìm
+    // kiếm nhanh). Giờ mọi lần gọi đều chạy thật; kết quả có kèm `seq`
+    // (không enumerable) để caller tự bỏ qua response đã lỗi thời.
+    const seq = ++this._loadSeq;
+    this._pending++;
     this._loading = true;
     this._emit('loading', params);
     this.opts.onLoading && this.opts.onLoading(params);
@@ -77,6 +84,7 @@ export class DataSource {
       } else {
         result = this._loadLocal(params);
       }
+      Object.defineProperty(result, 'seq', { value: seq, enumerable: false });
       this._emit('loaded', result);
       this.opts.onLoaded && this.opts.onLoaded(result);
       return result;
@@ -84,9 +92,12 @@ export class DataSource {
       this._emit('error', err);
       this.opts.onError && this.opts.onError(err);
       console.error('[DataSource]', err);
-      return { data: [], totalCount: 0 };
+      const empty = { data: [], totalCount: 0 };
+      Object.defineProperty(empty, 'seq', { value: seq, enumerable: false });
+      return empty;
     } finally {
-      this._loading = false;
+      this._pending--;
+      this._loading = this._pending > 0;
     }
   }
 
@@ -167,7 +178,8 @@ export class DataSource {
     if (search && search.trim()) {
       const kw = search.trim().toLowerCase();
       data = data.filter(row =>
-        Object.values(row).some(v => String(v ?? '').toLowerCase().includes(kw))
+        Object.values(row).some(v =>
+          v !== null && typeof v === 'object' ? false : String(v ?? '').toLowerCase().includes(kw))
       );
     }
 
@@ -208,7 +220,7 @@ export class DataSource {
       filterGroup.every(rule => {
         if (rule.rules) return this._matchGroup(row, rule, dataTypeMap); // nested group
         const val = this._getField(row, rule.field);
-        return TypeSystem.applyOperator(val, rule.op, rule.value, rule.value2, dataTypeMap[rule.field]);
+        return TypeSystem.applyOperator(val, rule.op, rule.value, rule.value2, rule.dataType || dataTypeMap[rule.field]);
       })
     );
   }
@@ -224,7 +236,7 @@ export class DataSource {
     return rules[fn](rule => {
       if (rule.rules) return this._matchGroup(row, rule, dataTypeMap); // nested
       const val = this._getField(row, rule.field);
-      return TypeSystem.applyOperator(val, rule.op, rule.value, rule.value2, dataTypeMap[rule.field]);
+      return TypeSystem.applyOperator(val, rule.op, rule.value, rule.value2, rule.dataType || dataTypeMap[rule.field]);
     });
   }
 
@@ -233,11 +245,14 @@ export class DataSource {
       for (const { field, dir } of sort) {
         const va = this._getField(a, field);
         const vb = this._getField(b, field);
-        if (va === vb) continue;
-        if (va == null) return 1;
-        if (vb == null) return -1;
-        const cmp = va < vb ? -1 : 1;
-        return dir === 'desc' ? -cmp : cmp;
+        const aNull = va === null || va === undefined || va === '';
+        const bNull = vb === null || vb === undefined || vb === '';
+        if (aNull || bNull) {
+          if (aNull && bNull) continue;
+          return aNull ? 1 : -1;                     // null luôn xếp cuối
+        }
+        const cmp = TypeSystem.compare(va, vb);
+        if (cmp !== 0) return dir === 'desc' ? -cmp : cmp;
       }
       return 0;
     });
@@ -271,12 +286,19 @@ export class DataSource {
         const promise = fetch(src, { headers: lookup.headers || {} })
           .then(r => { if (!r.ok) throw new Error(`Lookup HTTP ${r.status}`); return r.json(); })
           .then(raw => {
+            // Fix: trước đây split nhầm chuỗi URL (src) thay vì dataField
+            // → lookup URL có dataField luôn ra mảng rỗng.
             const arr = lookup.dataField
-              ? src.split('.').reduce((o, k) => o?.[k], raw)
-              : (Array.isArray(raw) ? raw : []);
-            return arr;
+              ? lookup.dataField.split('.').reduce((o, k) => o?.[k], raw)
+              : raw;
+            return Array.isArray(arr) ? arr : [];
           })
-          .catch(() => []);
+          .catch(err => {
+            // Không cache kết quả lỗi — lần sau gọi lại API
+            if (_lookupCache.get(src) === promise) _lookupCache.delete(src);
+            console.warn('[DataSource] lookup failed:', src, err);
+            return [];
+          });
         _lookupCache.set(src, promise);
         items = await promise;
       }
@@ -345,4 +367,6 @@ export class DataSource {
   getStore() { return this._store; }
   getTotalCount() { return this._store.length; }
   isLoading() { return this._loading; }
+  /** seq của lần load() mới nhất — so với result.seq để biết kết quả còn mới không */
+  get lastLoadSeq() { return this._loadSeq; }
 }

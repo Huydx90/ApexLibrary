@@ -1,6 +1,6 @@
 /**
  * ApexGrid v2.0.0 — Complete Bundle
- * All 13 modules · Single file · UMD compatible · ~220KB unminified
+ * All modules · Single file · UMD compatible · ~500KB unminified
  * License: MIT
  *
  * Usage:
@@ -28,7 +28,32 @@
  */
 
 // ── Tiny helper: HTML escape (chống XSS) ──────────────────────
-var esc = s => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+var esc = s => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+
+// Collator dùng chung cho sort chuỗi: đúng thứ tự tiếng Việt ("Ánh" trước
+// "Bình") và so số trong chuỗi tự nhiên ("A2" trước "A10").
+var _collator = new Intl.Collator('vi', { numeric: true });
+
+var _DATE_ONLY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+var _ISO_LIKE_RE  = /^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?$/;
+
+/**
+ * Parse giá trị ngày → Date (hoặc null nếu không hợp lệ).
+ * Chuỗi "yyyy-MM-dd" được hiểu là ngày LOCAL (new Date('2024-05-01') mặc
+ * định parse theo UTC → lệch ngày ở múi giờ âm).
+ */
+function _toDate(v) {
+  if (v instanceof Date) return isNaN(v) ? null : v;
+  if (v === null || v === undefined || v === '') return null;
+  if (typeof v === 'string') {
+    const m = _DATE_ONLY_RE.exec(v.trim());
+    if (m) return new Date(+m[1], +m[2] - 1, +m[3]);
+  }
+  const d = new Date(v);
+  return isNaN(d) ? null : d;
+}
+
+var _isDateType = t => t === 'date' || t === 'datetime';
 
 var FieldTypes = {
   STRING:   'string',
@@ -73,6 +98,46 @@ class TypeSystem {
     return (map[type] || ['=','!=']).map(op => ({ value: op, label: OPERATOR_LABELS[op] || op }));
   }
 
+  /**
+   * Chuyển giá trị sang dạng so sánh được cho các toán tử >, <, between...
+   * - dataType date/datetime (hoặc giá trị là Date / chuỗi ISO) → timestamp
+   * - còn lại → Number
+   * Trước đây luôn dùng Number(), nên Number('2024-05-01') = NaN khiến mọi
+   * bộ lọc ngày (> < between) luôn trả false.
+   */
+  static _toComparable(v, dataType) {
+    if (_isDateType(dataType) || v instanceof Date ||
+        (typeof v === 'string' && _ISO_LIKE_RE.test(v.trim()))) {
+      const d = _toDate(v);
+      return d ? d.getTime() : NaN;
+    }
+    return Number(v);
+  }
+
+  /** Khoá ngày "yyyy-MM-dd" (local) để so sánh = / != cho kiểu date */
+  static _dayKey(v) {
+    const d = _toDate(v);
+    return d ? `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}` : null;
+  }
+
+  /**
+   * Comparator dùng chung cho sort (grid local + DataSource):
+   * số so số, Date/chuỗi ISO so theo thời gian, chuỗi so theo collator
+   * tiếng Việt. null/undefined luôn xếp cuối (do caller xử lý dir).
+   */
+  static compare(a, b) {
+    if (a === b) return 0;
+    if (a === null || a === undefined || a === '') return (b === null || b === undefined || b === '') ? 0 : 1;
+    if (b === null || b === undefined || b === '') return -1;
+    if (typeof a === 'number' && typeof b === 'number') return a - b;
+    if (typeof a === 'boolean' && typeof b === 'boolean') return Number(a) - Number(b);
+    if (a instanceof Date || b instanceof Date) {
+      const ta = TypeSystem._toComparable(a, 'date'), tb = TypeSystem._toComparable(b, 'date');
+      if (!isNaN(ta) && !isNaN(tb)) return ta - tb;
+    }
+    return _collator.compare(String(a), String(b));
+  }
+
   /** Kiểm tra điều kiện lọc cho một giá trị */
   static applyOperator(itemVal, op, filterVal, filterVal2, dataType) {
     if (op === 'isblank')    return itemVal === null || itemVal === undefined || itemVal === '';
@@ -86,17 +151,27 @@ class TypeSystem {
         if (dataType === 'number' || dataType === 'currency') {
           return Number(itemVal) === Number(filterVal);
         }
+        // date: so theo NGÀY ("2024-05-01" = "2024-05-01T08:30:00")
+        if (dataType === 'date') {
+          const a = TypeSystem._dayKey(itemVal), b = TypeSystem._dayKey(filterVal);
+          return a !== null && a === b;
+        }
+        if (dataType === 'datetime') {
+          const a = TypeSystem._toComparable(itemVal, dataType), b = TypeSystem._toComparable(filterVal, dataType);
+          return !isNaN(a) && a === b;
+        }
         return String(itemVal).toLowerCase() === String(filterVal).toLowerCase();
       case '!=':
-        // Fix: So sánh theo dataType để tránh "10" !== "10.0"
-        if (dataType === 'number' || dataType === 'currency') {
-          return Number(itemVal) !== Number(filterVal);
-        }
-        return String(itemVal).toLowerCase() !== String(filterVal).toLowerCase();
-      case '>':           return Number(itemVal) > Number(filterVal);
-      case '>=':          return Number(itemVal) >= Number(filterVal);
-      case '<':           return Number(itemVal) < Number(filterVal);
-      case '<=':          return Number(itemVal) <= Number(filterVal);
+        return !TypeSystem.applyOperator(itemVal, '=', filterVal, filterVal2, dataType);
+      case '>':
+      case '>=':
+      case '<':
+      case '<=': {
+        const a = TypeSystem._toComparable(itemVal, dataType);
+        const b = TypeSystem._toComparable(filterVal, dataType);
+        if (isNaN(a) || isNaN(b)) return false;
+        return op === '>' ? a > b : op === '>=' ? a >= b : op === '<' ? a < b : a <= b;
+      }
       case 'contains':    return String(itemVal).toLowerCase().includes(String(filterVal).toLowerCase());
       case 'notcontains': return !String(itemVal).toLowerCase().includes(String(filterVal).toLowerCase());
       case 'startswith':  return String(itemVal).toLowerCase().startsWith(String(filterVal).toLowerCase());
@@ -104,7 +179,14 @@ class TypeSystem {
       case '!startswith': return !String(itemVal).toLowerCase().startsWith(String(filterVal).toLowerCase());
       case '!endswith':   return !String(itemVal).toLowerCase().endsWith(String(filterVal).toLowerCase());
       case 'between': {
-        const n = Number(itemVal), lo = Number(filterVal), hi = Number(filterVal2);
+        const n  = TypeSystem._toComparable(itemVal, dataType);
+        const lo = TypeSystem._toComparable(filterVal, dataType);
+        let   hi = TypeSystem._toComparable(filterVal2, dataType);
+        if (isNaN(n) || isNaN(lo) || isNaN(hi)) return false;
+        // date: cận trên "yyyy-MM-dd" tính trọn ngày đó (tới 23:59:59.999)
+        if (dataType === 'date' && typeof filterVal2 === 'string' && _DATE_ONLY_RE.test(filterVal2.trim())) {
+          hi += 86400000 - 1;
+        }
         return n >= lo && n <= hi;
       }
       case 'anyof': {
@@ -161,14 +243,14 @@ class TypeSystem {
       }
 
       case FieldTypes.DATE: {
-        const d = value instanceof Date ? value : new Date(value);
-        if (isNaN(d)) return value;
+        const d = _toDate(value);
+        if (!d) return esc(value);
         return options.format ? TypeSystem.formatDate(d, options.format) : d.toLocaleDateString('vi-VN');
       }
 
       case FieldTypes.DATETIME: {
         const d = value instanceof Date ? value : new Date(value);
-        if (isNaN(d)) return value;
+        if (isNaN(d)) return esc(value);
         return options.format ? TypeSystem.formatDate(d, options.format) : d.toLocaleString('vi-VN');
       }
 
@@ -301,6 +383,8 @@ class DataSource {
     this._total     = this._store.length;
     this._cache     = null;
     this._loading   = false;
+    this._pending   = 0;     // số request load() đang chạy
+    this._loadSeq   = 0;     // tăng mỗi lần load() — để caller bỏ kết quả cũ
     this._listeners = {};
   }
 
@@ -325,7 +409,12 @@ class DataSource {
    * @param {boolean} params.requireTotalCount
    */
   async load(params = {}) {
-    if (this._loading) return { data: [], totalCount: 0 };
+    // Trước đây: đang load thì trả ngay { data: [] } cho lần gọi sau → grid
+    // hiển thị trống rồi bị kết quả CŨ của request đầu đè lên (vd gõ tìm
+    // kiếm nhanh). Giờ mọi lần gọi đều chạy thật; kết quả có kèm `seq`
+    // (không enumerable) để caller tự bỏ qua response đã lỗi thời.
+    const seq = ++this._loadSeq;
+    this._pending++;
     this._loading = true;
     this._emit('loading', params);
     this.opts.onLoading && this.opts.onLoading(params);
@@ -339,6 +428,7 @@ class DataSource {
       } else {
         result = this._loadLocal(params);
       }
+      Object.defineProperty(result, 'seq', { value: seq, enumerable: false });
       this._emit('loaded', result);
       this.opts.onLoaded && this.opts.onLoaded(result);
       return result;
@@ -346,9 +436,12 @@ class DataSource {
       this._emit('error', err);
       this.opts.onError && this.opts.onError(err);
       console.error('[DataSource]', err);
-      return { data: [], totalCount: 0 };
+      const empty = { data: [], totalCount: 0 };
+      Object.defineProperty(empty, 'seq', { value: seq, enumerable: false });
+      return empty;
     } finally {
-      this._loading = false;
+      this._pending--;
+      this._loading = this._pending > 0;
     }
   }
 
@@ -429,7 +522,8 @@ class DataSource {
     if (search && search.trim()) {
       const kw = search.trim().toLowerCase();
       data = data.filter(row =>
-        Object.values(row).some(v => String(v ?? '').toLowerCase().includes(kw))
+        Object.values(row).some(v =>
+          v !== null && typeof v === 'object' ? false : String(v ?? '').toLowerCase().includes(kw))
       );
     }
 
@@ -470,7 +564,7 @@ class DataSource {
       filterGroup.every(rule => {
         if (rule.rules) return this._matchGroup(row, rule, dataTypeMap); // nested group
         const val = this._getField(row, rule.field);
-        return TypeSystem.applyOperator(val, rule.op, rule.value, rule.value2, dataTypeMap[rule.field]);
+        return TypeSystem.applyOperator(val, rule.op, rule.value, rule.value2, rule.dataType || dataTypeMap[rule.field]);
       })
     );
   }
@@ -486,7 +580,7 @@ class DataSource {
     return rules[fn](rule => {
       if (rule.rules) return this._matchGroup(row, rule, dataTypeMap); // nested
       const val = this._getField(row, rule.field);
-      return TypeSystem.applyOperator(val, rule.op, rule.value, rule.value2, dataTypeMap[rule.field]);
+      return TypeSystem.applyOperator(val, rule.op, rule.value, rule.value2, rule.dataType || dataTypeMap[rule.field]);
     });
   }
 
@@ -495,11 +589,14 @@ class DataSource {
       for (const { field, dir } of sort) {
         const va = this._getField(a, field);
         const vb = this._getField(b, field);
-        if (va === vb) continue;
-        if (va == null) return 1;
-        if (vb == null) return -1;
-        const cmp = va < vb ? -1 : 1;
-        return dir === 'desc' ? -cmp : cmp;
+        const aNull = va === null || va === undefined || va === '';
+        const bNull = vb === null || vb === undefined || vb === '';
+        if (aNull || bNull) {
+          if (aNull && bNull) continue;
+          return aNull ? 1 : -1;                     // null luôn xếp cuối
+        }
+        const cmp = TypeSystem.compare(va, vb);
+        if (cmp !== 0) return dir === 'desc' ? -cmp : cmp;
       }
       return 0;
     });
@@ -533,12 +630,19 @@ class DataSource {
         const promise = fetch(src, { headers: lookup.headers || {} })
           .then(r => { if (!r.ok) throw new Error(`Lookup HTTP ${r.status}`); return r.json(); })
           .then(raw => {
+            // Fix: trước đây split nhầm chuỗi URL (src) thay vì dataField
+            // → lookup URL có dataField luôn ra mảng rỗng.
             const arr = lookup.dataField
-              ? src.split('.').reduce((o, k) => o?.[k], raw)
-              : (Array.isArray(raw) ? raw : []);
-            return arr;
+              ? lookup.dataField.split('.').reduce((o, k) => o?.[k], raw)
+              : raw;
+            return Array.isArray(arr) ? arr : [];
           })
-          .catch(() => []);
+          .catch(err => {
+            // Không cache kết quả lỗi — lần sau gọi lại API
+            if (_lookupCache.get(src) === promise) _lookupCache.delete(src);
+            console.warn('[DataSource] lookup failed:', src, err);
+            return [];
+          });
         _lookupCache.set(src, promise);
         items = await promise;
       }
@@ -607,6 +711,8 @@ class DataSource {
   getStore() { return this._store; }
   getTotalCount() { return this._store.length; }
   isLoading() { return this._loading; }
+  /** seq của lần load() mới nhất — so với result.seq để biết kết quả còn mới không */
+  get lastLoadSeq() { return this._loadSeq; }
 }
 
 // ── StateManager.js ──────────────────────────────────
@@ -3625,7 +3731,7 @@ class QueryBuilder {
     el.draggable = true;
 
     const fieldOpts = this.opts.fields
-      .map(f => `<option value="${f.field}" ${rule.field === f.field ? 'selected' : ''}>${f.label}</option>`)
+      .map(f => `<option value="${esc(f.field)}" ${rule.field === f.field ? 'selected' : ''}>${esc(f.label)}</option>`)
       .join('');
 
     const selectedField = this.opts.fields.find(f => f.field === rule.field);
@@ -3644,11 +3750,11 @@ class QueryBuilder {
       <select class="apx-qb-op apx-qb-sel">${opOpts}</select>
       ${noValue ? '<span class="apx-qb-no-val"></span>' : `
         <input class="apx-qb-val apx-qb-input" type="${this._inputType(dataType)}"
-          value="${rule.value ?? ''}" placeholder="Giá trị...">
+          value="${esc(rule.value)}" placeholder="Giá trị...">
         ${needsValue2 ? `
           <span class="apx-qb-sep">—</span>
           <input class="apx-qb-val2 apx-qb-input" type="${this._inputType(dataType)}"
-            value="${rule.value2 ?? ''}" placeholder="Đến...">
+            value="${esc(rule.value2)}" placeholder="Đến...">
         ` : ''}
       `}
       <button class="apx-qb-del-rule apx-qb-btn apx-qb-btn-danger" title="Xóa điều kiện">✕</button>
@@ -5727,7 +5833,12 @@ class ApexMap {
  */
 
 /** Escape HTML để chống XSS khi build chuỗi HTML từ dữ liệu */
-var esc = s => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+var esc = s => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+
+/** Escape giá trị dùng trong CSS selector (fallback khi không có CSS.escape) */
+var cssEsc = s => (typeof CSS !== 'undefined' && CSS.escape)
+  ? CSS.escape(String(s))
+  : String(s).replace(/["\\\]\[]/g, '\\$&');
 
 /** Sinh id duy nhất, dùng cho DOM id tạm (vd input trong editor) */
 var uid = (() => { let n = 0; return () => `apxg_${++n}`; })();
@@ -6015,11 +6126,23 @@ class ApexGridRenderingMixin {
       this._$chips.appendChild(chip);
     });
 
+    // Bộ lọc nâng cao (grid.applyFilter — từ QueryBuilder / AIParser)
+    if (this._state.advFilter) {
+      const chip = document.createElement('div');
+      chip.className = 'apx-chip apx-chip-adv';
+      chip.title = this._describeFilter(this._state.advFilter);
+      chip.innerHTML = `
+        <span class="apx-chip-label"><strong>${esc(this.opts.lang.advancedFilter || 'Bộ lọc')}</strong>: ${esc(chip.title)}</span>
+        <button class="apx-chip-remove" data-adv="1">×</button>`;
+      this._$chips.appendChild(chip);
+    }
+
     this._$chips.querySelectorAll('.apx-chip-remove').forEach(btn => {
       btn.addEventListener('click', () => {
+        if (btn.dataset.adv) { this.clearAdvancedFilter(); return; }
         delete this._state.colCheckFilters[btn.dataset.field];
         this._state.page = 1;
-        this._applyAndRender();
+        this._requery();
         this._renderHeaders();
         this._renderFilterChips();
       });
@@ -6030,6 +6153,8 @@ class ApexGridRenderingMixin {
   _renderBody() {
     const s = this._state;
     const tbody = this._$tbody;
+
+    if (this._isVirtual() && s.displayData.length) return this._renderBodyVirtual();
 
     if (!s.displayData.length && !s.newRowBuffer) {
       tbody.innerHTML = `<tr class="apx-empty-row">
@@ -6196,7 +6321,7 @@ class ApexGridRenderingMixin {
         style="text-align:${col.align}" data-field="${esc(col.field)}">${display}</td>`;
     });
 
-    return `<tr class="apx-row${altClass}${extraRowClass}"${rowStyleAttr} data-key="${esc(String(key))}">${cells}</tr>`;
+    return `<tr class="apx-row${altClass}${extraRowClass}${this._rowExtraClass(key)}"${rowStyleAttr}${this._rowExtraAttrs(key)} data-key="${esc(String(key))}">${cells}</tr>`;
   }
 
   _rowEditing(buffer, key, isNew) {
@@ -6230,7 +6355,7 @@ class ApexGridRenderingMixin {
         // Custom frozen column editor
         const val = this._getField(buffer, col.field) ?? '';
         let editor;
-        if (!col.allowEdit) {
+        if (!this._isColEditable(col, isNew)) {
           editor = `<span class="apx-cell-ro">${TypeSystem.formatValue(val, col.dataType, { format: col.format })}</span>`;
         } else if (col.editorType === 'checkbox') {
           editor = `<input type="checkbox" class="apx-editor apx-ed-check" data-field="${esc(col.field)}" ${val ? 'checked' : ''}>`;
@@ -6278,7 +6403,7 @@ class ApexGridRenderingMixin {
       const val  = this._getField(buffer, col.field) ?? '';
       let editor;
 
-      if (!col.allowEdit) {
+      if (!this._isColEditable(col, isNew)) {
         editor = `<span class="apx-cell-ro">${TypeSystem.formatValue(val, col.dataType, { format: col.format })}</span>`;
       } else if (col.editTemplate) {
         editor = col.editTemplate(val, buffer);
@@ -6377,6 +6502,18 @@ class ApexGridRenderingMixin {
     const start  = Math.min((s.page - 1) * s.pageSize + 1, total);
     const end    = Math.min(s.page * s.pageSize, total);
     const L      = this.opts.lang;
+    const virtual = this._isVirtual();
+    const sizeWrap = this.container.querySelector('.apx-pagesize-wrap');
+    if (sizeWrap) sizeWrap.style.display = virtual ? 'none' : '';
+
+    if (virtual) {
+      this._$rowInfo.innerHTML = total > 0 ? `<strong>${total}</strong> ${L.rows}` : `0 ${L.rows}`;
+      if (this.opts.allowSelection && s.selectedKeys.size > 0) {
+        this._$rowInfo.innerHTML += ` &nbsp;·&nbsp; <strong style="color:var(--apx-primary)">✓ ${s.selectedKeys.size} đã chọn</strong>`;
+      }
+      this._$pager.innerHTML = '';
+      return;
+    }
 
     this._$rowInfo.innerHTML = total > 0
       ? `${L.showing} <strong>${start}</strong> ${L.to} <strong>${end}</strong> ${L.of} <strong>${total}</strong> ${L.rows}`
@@ -6436,6 +6573,9 @@ class ApexGridEventsMixin {
       this._resizeObserver.observe(this._$tableWrap);
     }
 
+    // Virtual scroll / cell & batch editing / row drag (ApexGrid.modes.js)
+    this._bindModeEvents();
+
     // Drag-to-Pan: bind once here (not on every header re-render) to avoid
     // stacking duplicate pointerdown/pointermove listeners on the persistent
     // table-wrap element, which was causing accidental click-swallowing
@@ -6473,7 +6613,7 @@ class ApexGridEventsMixin {
       if (!inp) return;
       this._state.colFilters[inp.dataset.field] = inp.value.trim();
       this._state.page = 1;
-      this._applyAndRender();
+      this._requery();
     }, 300));
 
     // Body actions
@@ -6499,7 +6639,7 @@ class ApexGridEventsMixin {
     this._$searchInput?.addEventListener('input', debounce(e => {
       this._state.globalSearch = e.target.value.trim();
       this._state.page = 1;
-      this._applyAndRender();
+      this._requery();
     }, 300));
 
     // Pager
@@ -6507,7 +6647,7 @@ class ApexGridEventsMixin {
       const btn = e.target.closest('.apx-page-btn');
       if (btn && !btn.disabled) {
         this._state.page = parseInt(btn.dataset.page);
-        this._applyAndRender();
+        this._requery();
       }
     });
 
@@ -6516,7 +6656,7 @@ class ApexGridEventsMixin {
       this._state.pageSize = parseInt(e.target.value);
       this._state.page     = 1;
       this._stateMgr?.savePageSize(this._state.pageSize);
-      this._applyAndRender();
+      this._requery();
     });
 
     // Dialog
@@ -6615,7 +6755,8 @@ class ApexGridEventsMixin {
     this._lastActionFireId = fireId;
     this._lastActionFireAt = performance.now();
 
-    if (action === 'edit')        this._startEdit(key);
+    // Nút ✏ luôn sửa cả dòng (kể cả khi editMode='cell'/'batch')
+    if (action === 'edit')        { this._state.editingField = null; this._startEdit(key); }
     if (action === 'delete')      this._startDelete(key);
     if (action === 'save-edit')   this._saveEdit(key);
     if (action === 'cancel-edit') this._cancelEdit();
@@ -6704,7 +6845,7 @@ class ApexGridEventsMixin {
     }
     s.page = 1;
     this._stateMgr?.saveSort(s.sort);
-    this._applyAndRender();
+    this._requery();
     this._renderHeaders();
   }
 
@@ -6714,25 +6855,50 @@ class ApexGridEventsMixin {
       this._ingestData(this.opts.dataSource, this.opts.dataSource.length, true);
       return;
     }
+    // Mỗi lần refresh có 1 seq riêng; response về muộn của lần trước bị bỏ
+    // qua để không đè kết quả mới (vd gõ tìm kiếm / bấm trang liên tục).
+    const seq = this._refreshSeq = (this._refreshSeq || 0) + 1;
     this._setLoading(true);
     try {
+      const remoteOps = this._isRemoteOps();
       const params = {
         skip:   (this._state.page - 1) * this._state.pageSize,
         take:   this._state.pageSize,
         search: this._state.globalSearch,
-        filter: Object.entries(this._state.colFilters)
-          .filter(([, v]) => v)
-          .map(([field, v]) => ({ field, op: 'contains', value: v })),
+        filter: this._buildRemoteFilter(remoteOps),
         sort:   this._state.sort,
         requireTotalCount: true,
       };
       const { data, totalCount } = await this._ds.load(params);
+      if (seq !== this._refreshSeq || this._destroyed) return;   // response cũ
       this._ingestData(data, totalCount, false);
     } catch (err) {
-      this.opts.onError && this.opts.onError(err);
+      if (seq === this._refreshSeq) this.opts.onError && this.opts.onError(err);
     } finally {
-      this._setLoading(false);
+      if (seq === this._refreshSeq && !this._destroyed) this._setLoading(false);
     }
+  }
+
+  /**
+   * Filter gửi lên server. Ô lọc text → 'contains'; khi remoteOperations
+   * bật, bộ lọc checkbox (popup) cũng được gửi dưới dạng 'anyof' (trước
+   * đây bị bỏ qua, chỉ lọc trên trang hiện tại ở client).
+   */
+  _buildRemoteFilter(includeCheckFilters) {
+    const colType = f => this._cols.find(c => c.field === f)?.dataType;
+    const rules = Object.entries(this._state.colFilters)
+      .filter(([, v]) => v)
+      .map(([field, v]) => ({ field, op: 'contains', value: v }));
+    if (includeCheckFilters) {
+      Object.entries(this._state.colCheckFilters).forEach(([field, set]) => {
+        if (!set) return;
+        const values = [...set].map(k => (k === '__null__' ? null : k));
+        rules.push({ field, op: 'anyof', value: values, dataType: colType(field) });
+      });
+      // Bộ lọc nâng cao (applyFilter) — gửi như 1 nhóm lồng { logic, rules }
+      if (this._state.advFilter) rules.push(JSON.parse(JSON.stringify(this._state.advFilter)));
+    }
+    return rules;
   }
 
   _bindColResize() {
@@ -6795,6 +6961,8 @@ class ApexGridEventsMixin {
       const tag = e.target.tagName;
       if (['INPUT','SELECT','BUTTON','TEXTAREA','A'].includes(tag)) return;
       if (e.target.closest('[data-action],[data-role="resizer"],.apx-col-resizer,.apx-filter-icon-btn,.apx-sel-cb,.apx-sel-all')) return;
+      // Dòng kéo-thả được (allowRowDrag) → để HTML5 drag & drop xử lý
+      if (e.target.closest('tr[draggable="true"]')) return;
 
       cancelAnimationFrame(rafId);
       isPanning   = true;
@@ -6807,13 +6975,10 @@ class ApexGridEventsMixin {
       scrollLeft0 = wrap.scrollLeft;
       scrollTop0  = wrap.scrollTop;
       velX = velY = 0;
-
-      wrap.setPointerCapture(e.pointerId);
-      // Disable browser's native pan/scroll for both axes so pointermove
-      // receives all movement without being intercepted (especially vertical
-      // scroll on desktop which browsers handle natively).
-      wrap.style.touchAction = 'none';
-      wrap.classList.add('apx-panning');
+      // KHÔNG setPointerCapture ở đây: capture ngay từ pointerdown khiến
+      // sự kiện click sau đó có target là .apx-table-wrap thay vì ô được
+      // bấm → onRowClick / dblclick chọn dòng / sửa ô không bao giờ chạy
+      // khi bấm chuột thật. Chỉ capture khi đã thực sự kéo (pointermove).
     }, { passive: false });
 
     wrap.addEventListener('pointermove', e => {
@@ -6823,6 +6988,12 @@ class ApexGridEventsMixin {
       const dy = e.clientY - startY;
 
       if (!moved && Math.abs(dx) < THRESHOLD && Math.abs(dy) < THRESHOLD) return;
+      if (!moved) {
+        // Bắt đầu kéo thật → giờ mới capture pointer và tắt cuộn native
+        try { wrap.setPointerCapture(e.pointerId); } catch (_) { /* pointer đã nhả */ }
+        wrap.style.touchAction = 'none';
+        wrap.classList.add('apx-panning');
+      }
       moved = true;
 
       wrap.scrollLeft = scrollLeft0 - dx;
@@ -6917,6 +7088,7 @@ class ApexGridEditingMixin {
     this._cleanupMultiEditors(this._state.editingKey, false);
     this._state.editingKey = null;
     this._state.editBuffer = null;
+    this._state.editingField = null;
     this._closeEditForm();
     this._renderBody();
   }
@@ -7297,6 +7469,8 @@ class ApexGridEditingMixin {
     const buf = this._state.editBuffer;
     if (!buf) return;
     this._normalizeBeforeSave(buf);
+    // editMode 'batch': chỉ ghi tạm, gửi đi khi gọi saveChanges()
+    if (this._isBatchMode()) return this._stageBatchEdit(key);
     const editAjax = this.opts.editAjax;
     
     // Build payload: send only changed fields if sendOnlyChangedFields is enabled
@@ -7366,8 +7540,10 @@ class ApexGridEditingMixin {
       String(this._getField(r, this.opts.keyField)) === String(key)
     );
     if (idx !== -1) this._state.allData[idx] = updated;
+    this._cleanupMultiEditors(this._state.editingKey, false);
     this._state.editingKey = null;
     this._state.editBuffer = null;
+    this._state.editingField = null;
     
     // Show loading BEFORE re-rendering
     this._setLoading(true, this.opts.lang.saving || null);
@@ -8166,6 +8342,470 @@ class ApexGridImportExportMixin {
 
 }
 
+// ── ApexGrid.modes.js ──────────────────────────────────
+/**
+ * ApexGrid v2.0 — ApexGrid.modes.js
+ */
+/**
+ * ApexGrid v2.0 — ApexGrid.modes.js
+ * Các chế độ hoạt động tuỳ chọn của grid:
+ *
+ *   - virtualScrolling: true   → chỉ render các dòng nằm trong vùng nhìn
+ *                                thấy (dữ liệu local, cần opts.height)
+ *   - editMode: 'cell'         → bấm vào ô để sửa đúng ô đó; Enter / bấm ra
+ *                                ngoài → lưu ngay, Esc → huỷ
+ *   - editMode: 'batch'        → sửa từng ô như 'cell' nhưng thay đổi được
+ *                                gom lại; bấm "Lưu thay đổi" để gửi 1 lần
+ *   - allowRowDrag: true       → kéo-thả dòng để sắp xếp lại thứ tự
+ *                                (dữ liệu local, khi không sort)
+ *
+ * Mixin này được copy vào ApexGrid.prototype (xem cuối ApexGrid.js).
+ */
+
+// Popup của editor được gắn vào <body> — bấm vào đó KHÔNG coi là "bấm ra ngoài"
+var FLOATING_EDITOR_SEL = '.apx-ddb-popup, .apx-datepicker-popup, #apx-toast-root, .apx-filter-popup';
+
+class ApexGridModesMixin {
+  // ══════════════════════════════════════════════════════════
+  // Chung
+  // ══════════════════════════════════════════════════════════
+  _bindModeEvents() {
+    // ── Virtual scroll: render lại cửa sổ dòng khi cuộn ──
+    this._$tableWrap.addEventListener('scroll', () => {
+      if (!this._isVirtual()) return;
+      if (this._vsRaf) return;
+      this._vsRaf = requestAnimationFrame(() => {
+        this._vsRaf = null;
+        // Đang sửa dòng → giữ nguyên DOM (tránh mất editor / dữ liệu đang gõ)
+        if (this._state.editingKey !== null || this._state.newRowBuffer) return;
+        const { start, end } = this._vsRange();
+        if (start !== this._vsStart || end !== this._vsEnd) this._renderBody();
+      });
+    }, { passive: true });
+
+    // ── onCellClick + cell / batch editing ──
+    this._$tbody.addEventListener('click', e => {
+      this._fireCellClick(e);
+      this._onCellModeClick(e);
+    });
+    this._$tbody.addEventListener('keydown', e => {
+      if (!this._isCellEditMode() || this._state.editingKey === null) return;
+      if (!e.target.closest('.apx-row-editing')) return;
+      if (e.key === 'Enter' && e.target.tagName !== 'TEXTAREA') {
+        e.preventDefault();
+        this._commitCellEdit();
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        this._cancelEdit();
+      }
+    });
+    this._cellOutsideHandler = e => {
+      if (!this._isCellEditMode() || this._state.editingKey === null) return;
+      if (e.target.closest?.('.apx-row-editing')) return;
+      if (e.target.closest?.(FLOATING_EDITOR_SEL)) return;
+      // Bấm vào 1 ô dữ liệu khác của grid → _onCellModeClick tự commit rồi
+      // mở ô mới; ở đây chỉ xử lý bấm ra ngoài vùng dữ liệu.
+      if (this._$tbody.contains(e.target) && e.target.closest('td[data-field]')) return;
+      this._commitCellEdit();
+    };
+    document.addEventListener('mousedown', this._cellOutsideHandler, true);
+
+    // ── Batch toolbar ──
+    this._$toolbar.addEventListener('click', e => {
+      const btn = e.target.closest('[data-action]');
+      if (!btn) return;
+      if (btn.dataset.action === 'batch-save')   this.saveChanges();
+      if (btn.dataset.action === 'batch-cancel') this.cancelChanges();
+    });
+
+    // ── Row drag ──
+    this._bindRowDrag();
+  }
+
+  _unbindModeEvents() {
+    if (this._cellOutsideHandler) {
+      document.removeEventListener('mousedown', this._cellOutsideHandler, true);
+      this._cellOutsideHandler = null;
+    }
+    if (this._vsRaf) { cancelAnimationFrame(this._vsRaf); this._vsRaf = null; }
+  }
+
+  // ══════════════════════════════════════════════════════════
+  // Virtual scrolling
+  // ══════════════════════════════════════════════════════════
+  /** true khi đang render ảo (local data + opts.height) */
+  _isVirtual() {
+    if (!this.opts.virtualScrolling) return false;
+    if (this._isRemoteOps()) {
+      this._warnOnce('vs-remote', '[ApexGrid] virtualScrolling không áp dụng khi remoteOperations=true → dùng phân trang.');
+      return false;
+    }
+    if (!this.opts.height) {
+      this._warnOnce('vs-height', '[ApexGrid] virtualScrolling cần opts.height (vd "500px") → dùng phân trang.');
+      return false;
+    }
+    return true;
+  }
+
+  _warnOnce(id, msg) {
+    this._warned ??= new Set();
+    if (this._warned.has(id)) return;
+    this._warned.add(id);
+    console.warn(msg);
+  }
+
+  _vsRowHeight() { return this._vsMeasuredH || this.opts.rowHeight || 38; }
+
+  _vsRange() {
+    const total  = this._state.displayData.length;
+    const rowH   = this._vsRowHeight();
+    const wrap   = this._$tableWrap;
+    const thead  = this._$thead?.offsetHeight || 0;
+    const buffer = this.opts.virtualBuffer ?? 10;
+    const top    = Math.max(0, wrap.scrollTop - thead);
+    const viewH  = wrap.clientHeight || 600;
+    const start  = Math.max(0, Math.floor(top / rowH) - buffer);
+    const end    = Math.min(total, Math.ceil((top + viewH) / rowH) + buffer);
+    return { start, end };
+  }
+
+  _spacerRow(height) {
+    if (height <= 0) return '';
+    const span = this._$thead?.querySelector('tr')?.children.length || this._cols.length + 3;
+    return `<tr class="apx-vs-spacer" aria-hidden="true"><td colspan="${span}" style="height:${height}px;padding:0;border:0"></td></tr>`;
+  }
+
+  _renderBodyVirtual() {
+    const s     = this._state;
+    const rowH  = this._vsRowHeight();
+    const { start, end } = this._vsRange();
+    this._vsStart = start;
+    this._vsEnd   = end;
+
+    let html = '';
+    if (s.newRowBuffer) html += this._rowEditing(s.newRowBuffer, null, true);
+    html += this._spacerRow(start * rowH);
+    for (let idx = start; idx < end; idx++) {
+      const row = s.displayData[idx];
+      const key = this._getField(row, this.opts.keyField);
+      const isEditing = s.editingKey !== null && String(s.editingKey) === String(key);
+      const alt = this.opts.rowAlternate && idx % 2 !== 0 ? ' apx-row-alt' : '';
+      html += isEditing ? this._rowEditing(s.editBuffer, key, false) : this._rowData(row, key, idx, alt);
+    }
+    html += this._spacerRow((s.displayData.length - end) * rowH);
+    this._$tbody.innerHTML = html;
+
+    // Đo chiều cao thật của 1 dòng (density/CSS có thể khác opts.rowHeight)
+    // → hiệu chỉnh 1 lần để thanh cuộn và vị trí spacer khớp.
+    if (!this._vsMeasuredH) {
+      const first = this._$tbody.querySelector('tr.apx-row:not(.apx-row-new)');
+      const h = first?.getBoundingClientRect().height;
+      if (h && Math.abs(h - rowH) > 1) {
+        this._vsMeasuredH = h;
+        return this._renderBodyVirtual();
+      }
+    }
+    this._syncFrozenPositions();
+  }
+
+  /** Cuộn tới dòng theo key (virtual) — tiện cho API ngoài */
+  scrollToRow(key) {
+    const idx = this._state.displayData.findIndex(r => String(this._getField(r, this.opts.keyField)) === String(key));
+    if (idx < 0) return false;
+    if (this._isVirtual()) {
+      this._$tableWrap.scrollTop = idx * this._vsRowHeight();
+      this._renderBody();
+    } else {
+      this._$tbody.querySelector(`.apx-row[data-key="${cssEsc(key)}"]`)?.scrollIntoView?.({ block: 'nearest' });
+    }
+    return true;
+  }
+
+  // ══════════════════════════════════════════════════════════
+  // Cell / batch editing
+  // ══════════════════════════════════════════════════════════
+  _isCellEditMode() {
+    return (this.opts.editMode === 'cell' || this.opts.editMode === 'batch')
+      && this.opts.allowEditing && this.opts.editType !== 'form';
+  }
+  _isBatchMode() { return this.opts.editMode === 'batch' && this.opts.editType !== 'form'; }
+
+  /** Cột có được render editor không (cell mode: chỉ ô đang sửa) */
+  _isColEditable(col, isNew) {
+    if (!col.allowEdit) return false;
+    if (isNew) return true;
+    const f = this._state.editingField;
+    return !f || f === col.field;
+  }
+
+  /** opts.onCellClick({ row, key, field, value, column, event }) */
+  _fireCellClick(e) {
+    if (typeof this.opts.onCellClick !== 'function') return;
+    if (e.target.closest('[data-action], .apx-row-editing, .apx-row-new')) return;
+    const td = e.target.closest('td[data-field]');
+    const tr = e.target.closest('.apx-row[data-key]');
+    if (!td || !tr) return;
+    const row = this._findRow(tr.dataset.key);
+    if (!row) return;
+    const field = td.dataset.field;
+    this.opts.onCellClick({
+      row, key: tr.dataset.key, field,
+      value: this._getField(row, field),
+      column: this._cols.find(c => c.field === field) || null,
+      event: e,
+    });
+  }
+
+  _onCellModeClick(e) {
+    if (!this._isCellEditMode()) return;
+    if (e.target.closest('[data-action], .apx-sel-row, .apx-row-editing, .apx-row-new')) return;
+    const td = e.target.closest('td[data-field]');
+    const tr = e.target.closest('.apx-row[data-key]');
+    if (!td || !tr) return;
+    const col = this._cols.find(c => c.field === td.dataset.field);
+    if (!col || !col.allowEdit) return;
+    const key = tr.dataset.key;
+
+    if (this._state.editingKey !== null) {
+      const pendingAjax = !this._isBatchMode() && this.opts.editAjax?.updateUrl;
+      this._commitCellEdit();
+      // Lưu qua AJAX là bất đồng bộ — đợi xong mới cho mở ô khác
+      if (pendingAjax) return;
+    }
+    this._startCellEdit(key, col.field);
+  }
+
+  _startCellEdit(key, field) {
+    const row = this._findRow(key);
+    if (!row) return;
+    this._state.editingField = field;
+    this._startEdit(key);                       // dùng lại luồng inline edit
+    setTimeout(() => {
+      let ed = this._$tbody.querySelector(`.apx-row-editing [data-field="${cssEsc(field)}"]`);
+      if (ed && !/^(INPUT|SELECT|TEXTAREA)$/.test(ed.tagName)) ed = ed.querySelector('input, select, textarea');
+      ed?.focus();
+      ed?.select?.();
+    }, 40);
+  }
+
+  /** Kết thúc ô đang sửa: batch → ghi tạm; cell → lưu như nút ✓ */
+  _commitCellEdit() {
+    const key = this._state.editingKey;
+    if (key === null) return;
+    const original = this._findRow(key);
+    const buf      = this._state.editBuffer;
+    // Không đổi gì → chỉ đóng editor, không gọi lưu
+    if (original && buf && JSON.stringify(original) === JSON.stringify(buf)) {
+      this._cancelEdit();
+      return;
+    }
+    this._saveEdit(key);
+  }
+
+  // ── Batch ──────────────────────────────────────────────
+  /** Gọi từ _saveEdit khi editMode='batch': cập nhật local, chưa gửi đi */
+  _stageBatchEdit(key) {
+    const buf = this._state.editBuffer;
+    const idx = this._state.allData.findIndex(r => String(this._getField(r, this.opts.keyField)) === String(key));
+    this._cleanupMultiEditors(key, false);
+    if (idx !== -1) {
+      this._batchChanges ??= new Map();
+      const k = String(key);
+      if (!this._batchChanges.has(k)) {
+        this._batchChanges.set(k, { original: JSON.parse(JSON.stringify(this._state.allData[idx])) });
+      }
+      this._state.allData[idx] = buf;
+      // Sửa xong mà trùng bản gốc → không còn là thay đổi
+      if (JSON.stringify(this._batchChanges.get(k).original) === JSON.stringify(buf)) {
+        this._batchChanges.delete(k);
+      }
+    }
+    this._state.editingKey   = null;
+    this._state.editBuffer   = null;
+    this._state.editingField = null;
+    this._applyAndRender();
+    this._updateBatchToolbar();
+  }
+
+  hasChanges() { return !!this._batchChanges?.size; }
+
+  /** Danh sách dòng đã sửa (batch) */
+  getChanges() {
+    if (!this._batchChanges) return [];
+    return [...this._batchChanges.keys()].map(k => ({ key: k, data: this._findRow(k) })).filter(c => c.data);
+  }
+
+  /**
+   * Gửi toàn bộ thay đổi (batch). Thứ tự ưu tiên:
+   *   1. dataSource.store.update(key, row) cho từng dòng (CustomStore)
+   *   2. editAjax.updateUrl — PUT từng dòng
+   *   3. opts.onRowsSaved(rows, 'update') — 1 lần cho cả lô
+   *   4. opts.onRowSaved(row, 'update') — từng dòng
+   * Thành công → xoá danh sách thay đổi. Lỗi → giữ lại để thử lưu lại.
+   */
+  saveChanges() {
+    if (this._state.editingKey !== null) this._commitCellEdit();
+    const changes = this.getChanges();
+    if (!changes.length) return Promise.resolve([]);
+    const rows = changes.map(c => c.data);
+    const editAjax = this.opts.editAjax;
+
+    let run;
+    if (this._ds?.hasStore?.()) {
+      run = () => Promise.all(changes.map(c => this._ds.updateRemote(c.key, c.data)));
+    } else if (editAjax?.updateUrl) {
+      run = () => Promise.all(changes.map(c => {
+        const url = typeof editAjax.updateUrl === 'function' ? editAjax.updateUrl(c.data) : `${editAjax.updateUrl}/${c.key}`;
+        return fetch(url, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json', ...editAjax.headers },
+          body: JSON.stringify(c.data),
+        }).then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json().catch(() => c.data); });
+      }));
+    } else if (typeof this.opts.onRowsSaved === 'function') {
+      run = () => this.opts.onRowsSaved(rows, 'update');
+    } else {
+      run = () => Promise.all(rows.map(r => this.opts.onRowSaved?.(r, 'update')));
+    }
+
+    this._setLoading(true, this.opts.lang.saving || null);
+    let result;
+    try { result = run(); } catch (err) { result = Promise.reject(err); }
+    return Promise.resolve(result)
+      .then(res => {
+        this._batchChanges.clear();
+        this._applyAndRender();
+        this._updateBatchToolbar();
+        if (this._ds?.hasStore?.()) rows.forEach(r => this.opts.onRowSaved?.(r, 'update'));
+        editAjax?.updateUrl && editAjax.onSuccess?.('update', rows);
+        return res;
+      })
+      .catch(err => {
+        if (editAjax?.updateUrl) editAjax.onError?.('update', err);
+        this.opts.onError?.(err);
+        throw err;
+      })
+      .finally(() => this._setLoading(false));
+  }
+
+  /** Huỷ mọi thay đổi chưa lưu (batch) — khôi phục dữ liệu gốc */
+  cancelChanges() {
+    if (this._state.editingKey !== null) this._cancelEdit();
+    if (!this._batchChanges?.size) return;
+    this._batchChanges.forEach(({ original }, k) => {
+      const idx = this._state.allData.findIndex(r => String(this._getField(r, this.opts.keyField)) === k);
+      if (idx !== -1) this._state.allData[idx] = original;
+    });
+    this._batchChanges.clear();
+    this._applyAndRender();
+    this._updateBatchToolbar();
+  }
+
+  _updateBatchToolbar() {
+    const n = this._batchChanges?.size || 0;
+    const saveBtn   = this._$toolbar.querySelector('[data-action="batch-save"]');
+    const cancelBtn = this._$toolbar.querySelector('[data-action="batch-cancel"]');
+    if (saveBtn) {
+      saveBtn.style.display = n ? '' : 'none';
+      saveBtn.textContent = `💾 ${this.opts.lang.saveChanges || 'Lưu thay đổi'} (${n})`;
+    }
+    if (cancelBtn) cancelBtn.style.display = n ? '' : 'none';
+  }
+
+  _isRowModified(key) { return !!this._batchChanges?.has(String(key)); }
+
+  // ══════════════════════════════════════════════════════════
+  // Row drag & drop
+  // ══════════════════════════════════════════════════════════
+  _canRowDrag() {
+    return !!this.opts.allowRowDrag
+      && !this._isRemoteOps()
+      && !this._state.sort.length
+      && this._state.editingKey === null
+      && !this._state.newRowBuffer;
+  }
+
+  /** Thuộc tính thêm cho <tr> dữ liệu (draggable + class đã sửa) */
+  _rowExtraAttrs(key) {
+    return this._canRowDrag() ? ' draggable="true"' : '';
+  }
+  _rowExtraClass(key) {
+    let cls = '';
+    if (this._isRowModified(key)) cls += ' apx-row-modified';
+    if (this._canRowDrag()) cls += ' apx-row-draggable';
+    return cls;
+  }
+
+  _bindRowDrag() {
+    const tbody = this._$tbody;
+    let dragKey = null;
+    const clearMarks = () => tbody.querySelectorAll('.apx-drop-before, .apx-drop-after')
+      .forEach(el => el.classList.remove('apx-drop-before', 'apx-drop-after'));
+
+    tbody.addEventListener('dragstart', e => {
+      if (!this._canRowDrag()) return;
+      const tr = e.target.closest?.('.apx-row[data-key]');
+      if (!tr) return;
+      dragKey = tr.dataset.key;
+      tr.classList.add('apx-row-dragging');
+      e.dataTransfer.effectAllowed = 'move';
+      try { e.dataTransfer.setData('text/plain', dragKey); } catch (_) { /* IE */ }
+    });
+    tbody.addEventListener('dragover', e => {
+      if (dragKey === null) return;
+      const tr = e.target.closest('.apx-row[data-key]');
+      if (!tr || tr.dataset.key === dragKey) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'move';
+      const r = tr.getBoundingClientRect();
+      const after = e.clientY > r.top + r.height / 2;
+      clearMarks();
+      tr.classList.add(after ? 'apx-drop-after' : 'apx-drop-before');
+    });
+    tbody.addEventListener('dragleave', e => {
+      if (!tbody.contains(e.relatedTarget)) clearMarks();
+    });
+    tbody.addEventListener('drop', e => {
+      if (dragKey === null) return;
+      const tr = e.target.closest('.apx-row[data-key]');
+      e.preventDefault();
+      if (tr && tr.dataset.key !== dragKey) {
+        const after = tr.classList.contains('apx-drop-after');
+        this.moveRow(dragKey, tr.dataset.key, after ? 'after' : 'before');
+      }
+      clearMarks();
+    });
+    tbody.addEventListener('dragend', () => {
+      tbody.querySelector('.apx-row-dragging')?.classList.remove('apx-row-dragging');
+      clearMarks();
+      dragKey = null;
+    });
+  }
+
+  /**
+   * Di chuyển dòng `fromKey` tới trước/sau dòng `toKey` (local data).
+   * Gọi opts.onRowReordered({ row, fromIndex, toIndex, data }).
+   */
+  moveRow(fromKey, toKey, position = 'before') {
+    const data = this._state.allData;
+    const keyOf = r => String(this._getField(r, this.opts.keyField));
+    const from = data.findIndex(r => keyOf(r) === String(fromKey));
+    if (from === -1) return false;
+    const [row] = data.splice(from, 1);
+    let to = data.findIndex(r => keyOf(r) === String(toKey));
+    if (to === -1) { data.splice(from, 0, row); return false; }
+    if (position === 'after') to += 1;
+    data.splice(to, 0, row);
+    // Giữ mảng dataSource gốc cùng thứ tự (refresh() đọc lại từ đây)
+    if (Array.isArray(this.opts.dataSource) && this.opts.dataSource !== data) {
+      this.opts.dataSource.splice(0, this.opts.dataSource.length, ...data);
+    }
+    this._applyAndRender();
+    this.opts.onRowReordered?.({ row, fromIndex: from, toIndex: to, data: [...data] });
+    return true;
+  }
+}
+
 // ── ApexGrid.js ──────────────────────────────────
 /**
  * ApexGrid v2.0 — ApexGrid.js
@@ -8195,6 +8835,16 @@ class ApexGridImportExportMixin {
 
 
 
+
+/** Bỏ tag HTML + giải mã các entity mà esc() sinh ra → text thuần */
+function _htmlToText(html) {
+  return String(html ?? '')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"').replace(/&#39;/g, "'")
+    .replace(/&amp;/g, '&');
+}
+
 // ══════════════════════════════════════════════════════════════
 // FILTER POPUP MANAGER (DevExpress-style checkbox popup)
 // ══════════════════════════════════════════════════════════════
@@ -8210,10 +8860,43 @@ class FilterPopupManager {
     };
   }
 
-  open(btn, col) {
+  async open(btn, col) {
     this.close();
     this._currentField = col.field;
+    const token = this._openToken = (this._openToken || 0) + 1;
 
+    let items = await this._customItems(col);
+    if (token !== this._openToken) return;       // đã mở popup khác trong lúc chờ
+    if (!items) items = this._itemsFromData(col);
+    this._showPopup(btn, col, items);
+  }
+
+  /**
+   * Danh sách giá trị khai báo sẵn cho cột (không lấy từ dữ liệu đang có):
+   *   col.filterValues: [v1, v2] | [{ value, text }] | fn({ field, column }) → mảng/Promise
+   * Khi remoteOperations=true và không khai báo, cột lookup dùng toàn bộ
+   * danh sách lookup — vì grid chỉ giữ dữ liệu của trang hiện tại.
+   */
+  async _customItems(col) {
+    let src = col.filterValues;
+    if (typeof src === 'function') {
+      try { src = await src({ field: col.field, column: col }); }
+      catch (err) { console.warn('[ApexGrid] filterValues lỗi:', err); src = null; }
+    }
+    if (!Array.isArray(src) && this.grid._isRemoteOps() && col.lookup?._resolved) {
+      src = col.lookup._resolved.map(d => ({ value: d[col.lookup._vExpr], text: d[col.lookup._dExpr] }));
+    }
+    if (!Array.isArray(src)) return null;
+    return src.map(v => {
+      const o   = (v !== null && typeof v === 'object') ? v : { value: v };
+      const raw = o.value;
+      const key = (raw === null || raw === undefined) ? '__null__' : String(raw);
+      const label = String(o.text ?? o.label ?? (raw === null || raw === undefined || raw === '' ? '(Trống)' : raw));
+      return { key, raw, label, count: null };
+    });
+  }
+
+  _itemsFromData(col) {
     const allData  = this.grid._allData;
     const valueMap = new Map();
 
@@ -8224,16 +8907,21 @@ class FilterPopupManager {
       if (col.lookup?._resolved) {
         label = String(DataSource.getLookupDisplay(raw, col.lookup) ?? raw ?? '(Trống)');
       } else {
-        label = raw === null || raw === undefined || raw === '' ? '(Trống)' : TypeSystem.formatValue(raw, col.dataType || 'string').replace(/<[^>]+>/g,'');
+        // formatValue trả HTML đã escape → bỏ tag và giải mã entity về text
+        // thuần, vì _renderList sẽ esc() lại 1 lần (trước đây "A & B" hiện
+        // thành "A &amp; B" do bị escape 2 lần).
+        label = raw === null || raw === undefined || raw === '' ? '(Trống)' : _htmlToText(TypeSystem.formatValue(raw, col.dataType || 'string'));
       }
       if (!valueMap.has(key)) valueMap.set(key, { raw, label, count: 0 });
       valueMap.get(key).count++;
     });
 
-    const items = [...valueMap.entries()]
+    return [...valueMap.entries()]
       .map(([key, v]) => ({ key, ...v }))
       .sort((a, b) => a.label.localeCompare(b.label, 'vi'));
+  }
 
+  _showPopup(btn, col, items) {
     const activeSet = this.grid._state.colCheckFilters[col.field];
     this._pending  = activeSet ? new Set(activeSet) : new Set(items.map(i => i.key));
     this._items    = items;
@@ -8296,7 +8984,7 @@ class FilterPopupManager {
       <label class="apx-fp-item" data-key="${esc(item.key)}">
         <input type="checkbox" class="apx-fp-cb" data-key="${esc(item.key)}" ${this._pending.has(item.key) ? 'checked' : ''}>
         <span class="apx-fp-item-label" title="${esc(item.label)}">${esc(item.label)}</span>
-        <span class="apx-fp-item-count">${item.count}</span>
+        <span class="apx-fp-item-count">${item.count ?? ''}</span>
       </label>`).join('');
 
     const checkedCount = vis.filter(i => this._pending.has(i.key)).length;
@@ -8339,7 +9027,7 @@ class FilterPopupManager {
         this.grid._state.colCheckFilters[col.field] = new Set(this._pending);
       }
       this.grid._state.page = 1;
-      this.grid._applyAndRender();
+      this.grid._requery();
       this.grid._renderHeaders();
       this.grid._renderFilterChips();
       this.close();
@@ -8353,6 +9041,7 @@ class FilterPopupManager {
   }
 
   close() {
+    this._openToken = (this._openToken || 0) + 1;   // huỷ popup đang chờ dữ liệu
     this._popup?.remove();
     this._popup = null;
     document.removeEventListener('mousedown', this._outsideHandler);
@@ -8396,10 +9085,14 @@ class ApexGrid {
       allowColumnResize:   true,
       allowColumnChooser:  false,
       importClipboard:     false,
-      allowRowDrag:        false,
-      virtualScrolling:    false,
+      allowRowDrag:        false,  // kéo-thả dòng (local data, khi không sort) → onRowReordered
+      virtualScrolling:    false,  // chỉ render dòng trong viewport (local data, cần height) — tắt phân trang
+      virtualBuffer:       10,     // số dòng đệm trên/dưới viewport khi virtualScrolling
 
       // Editing
+      // 'row'   — bấm ✏ để sửa cả dòng, ✓ để lưu (mặc định)
+      // 'cell'  — bấm vào ô để sửa ô đó; Enter/bấm ra ngoài lưu ngay, Esc huỷ
+      // 'batch' — như 'cell' nhưng gom thay đổi, bấm "Lưu thay đổi" (saveChanges())
       editMode:         'row',     // 'row' | 'cell' | 'batch'
       editType:         'inline',  // 'inline' | 'form' - form shows edit dialog
 
@@ -8428,6 +9121,12 @@ class ApexGrid {
       showPager:        true,
 
       // Remote
+      // true → paging/sort/filter/search do SERVER xử lý (giống DevExtreme
+      // remoteOperations): mỗi lần đổi trang/sort/lọc grid gọi lại load()
+      // với skip/take/sort/filter, dùng totalCount server trả về cho pager
+      // và KHÔNG lọc/cắt trang lại ở client. Chỉ có tác dụng khi dataSource
+      // là URL / {url} / {store}. false (mặc định) → coi dữ liệu server trả
+      // về là toàn bộ tập dữ liệu, mọi thao tác làm ở client như trước.
       remoteOperations: false,
 
       // Persistence
@@ -8440,6 +9139,8 @@ class ApexGrid {
         search: 'Tìm kiếm...', filterPlaceholder: 'Lọc...',
         noData: 'Không có dữ liệu', loading: 'Đang tải...',
         saving: 'Đang lưu...', deleting: 'Đang xóa...',
+        saveChanges: 'Lưu thay đổi', cancelChanges: 'Hủy thay đổi',
+        advancedFilter: 'Bộ lọc',
         confirmDeleteTitle: 'Xác nhận xóa',
         confirmDeleteMsg: 'Bạn có chắc muốn xóa bản ghi này?',
         confirmDeleteSelectedTitle: 'Xác nhận xóa các dòng đã chọn',
@@ -8476,7 +9177,8 @@ class ApexGrid {
       onLoaded:           null,   // fn({ data, totalCount, elapsedMs }) - fires after data load completes
       onSelectionChanged: null,
       onError:            null,
-      onCellClick:        null,
+      onCellClick:        null,   // fn({ row, key, field, value, column, event })
+      onRowReordered:     null,   // fn({ row, fromIndex, toIndex, data }) — sau khi kéo-thả dòng
 
       ...options,
     };
@@ -8518,6 +9220,7 @@ class ApexGrid {
       sort:             [],
       colFilters:       {},
       colCheckFilters:  {},
+      advFilter:        null,   // FilterGroup { logic, rules } từ applyFilter()
       globalSearch:     '',
       editingKey:       null,
       editBuffer:       null,
@@ -8586,6 +9289,7 @@ class ApexGrid {
             ${this.opts.allowSelectedDeleting ? `<button class="apx-btn apx-btn-danger" data-action="delete-selected" style="display:none">🗑 ${L.deleteSelected}</button>` : ''}
             ${this.opts.allowColumnChooser ? `<button class="apx-btn apx-btn-ghost" data-action="column-chooser">⊞ Cột</button>` : ''}
             ${this.opts.importClipboard ? `<button class="apx-btn apx-btn-ghost" data-action="import-clipboard">${L.importClipboard}</button>` : ''}
+            ${this.opts.editMode === 'batch' ? `<button class="apx-btn apx-btn-primary" data-action="batch-save" style="display:none">💾 ${L.saveChanges}</button><button class="apx-btn apx-btn-ghost" data-action="batch-cancel" style="display:none">↶ ${L.cancelChanges}</button>` : ''}
           </div>
           <div class="apx-toolbar-right">
             ${this.opts.allowSearch ? `
@@ -8598,7 +9302,7 @@ class ApexGrid {
 
         <div class="apx-filter-chips" data-role="chips"></div>
 
-        <div class="apx-table-wrap"${this.opts.height ? ` style="height:${this.opts.height};overflow-y:auto"` : ''}>
+        <div class="apx-table-wrap"${this.opts.height ? ` style="height:${esc(this.opts.height)};flex:none;overflow-y:auto"` : ''}>
           <table class="apx-table">
             <thead class="apx-thead">
               <tr class="apx-header-row" data-role="header"></tr>
@@ -8703,6 +9407,7 @@ class ApexGrid {
         editorType:      c.editorType || this._inferEditorType(c),
         editorOptions:   c.editorOptions || {},
         lookup:          c.lookup || null,
+        filterValues:    c.filterValues || null,
         format:          c.format || null,
         cellTemplate:    c.cellTemplate || null,
         editTemplate:    c.editTemplate || null,
@@ -8748,8 +9453,44 @@ class ApexGrid {
   }
 
   // ── Helpers: Build Frozen Left Map ─────────────────────
+  /** true khi paging/sort/filter được giao cho server (xem opts.remoteOperations) */
+  _isRemoteOps() {
+    return !!this.opts.remoteOperations
+      && !Array.isArray(this.opts.dataSource)
+      && !!(this._ds?.opts?.remote || this._ds?.hasStore?.());
+  }
+
+  /**
+   * Áp dụng lại page/sort/filter/search: remote ops → gọi lại server,
+   * ngược lại → xử lý local như cũ.
+   */
+  _requery() {
+    if (this._isRemoteOps()) return this.refresh();
+    this._applyAndRender();
+  }
+
+  /** Giá trị dùng để sort/search: cột lookup dùng text hiển thị thay vì ID */
+  _displayValueForOps(row, col) {
+    const raw = this._getField(row, col.field);
+    if (col?.lookup?._resolved && raw !== null && raw !== undefined && raw !== '' && !Array.isArray(raw)) {
+      return DataSource.getLookupDisplay(raw, col.lookup);
+    }
+    return raw;
+  }
+
   _applyAndRender() {
     const s = this._state;
+
+    // Remote operations: server đã lọc/sort/cắt trang — hiển thị nguyên
+    // trang server trả về, giữ totalRows = totalCount của server.
+    if (this._isRemoteOps()) {
+      s.displayData = [...s.allData];
+      this._renderBody();
+      this._renderFooter();
+      this.opts.onDataLoaded && this.opts.onDataLoaded(s.displayData);
+      return;
+    }
+
     let data = [...s.allData];
 
     // 1. Checkbox popup filters
@@ -8760,6 +9501,11 @@ class ApexGrid {
         return valSet.has(key);
       });
     });
+
+    // 1b. Bộ lọc nâng cao (applyFilter — QueryBuilder / AIParser)
+    if (s.advFilter) {
+      data = data.filter(row => this._matchFilterGroup(row, s.advFilter));
+    }
 
     // 2. Column text filters
     const textFilters = Object.entries(s.colFilters).filter(([, v]) => v);
@@ -8775,21 +9521,33 @@ class ApexGrid {
     if (s.globalSearch) {
       const kw = s.globalSearch.toLowerCase();
       data = data.filter(row =>
-        this._cols.some(col =>
-          String(this._getField(row, col.field) ?? '').toLowerCase().includes(kw)
-        )
+        this._cols.some(col => {
+          if (String(this._getField(row, col.field) ?? '').toLowerCase().includes(kw)) return true;
+          // Cột lookup: tìm được theo cả text hiển thị (vd tên phòng ban)
+          return !!col.lookup?._resolved &&
+            String(this._displayValueForOps(row, col) ?? '').toLowerCase().includes(kw);
+        })
       );
     }
 
     // 4. Sort
     if (s.sort.length) {
+      const colMap = new Map(this._cols.map(c => [c.field, c]));
       data = [...data].sort((a, b) => {
         for (const { field, dir } of s.sort) {
-          const va = this._getField(a, field), vb = this._getField(b, field);
-          if (va === vb) continue;
-          if (va == null) return 1;
-          if (vb == null) return -1;
-          return (va < vb ? -1 : 1) * (dir === 'desc' ? -1 : 1);
+          const col = colMap.get(field);
+          const va = col ? this._displayValueForOps(a, col) : this._getField(a, field);
+          const vb = col ? this._displayValueForOps(b, col) : this._getField(b, field);
+          const aNull = va === null || va === undefined || va === '';
+          const bNull = vb === null || vb === undefined || vb === '';
+          if (aNull || bNull) {
+            if (aNull && bNull) continue;
+            return aNull ? 1 : -1;                   // null luôn xếp cuối
+          }
+          // So sánh theo collator tiếng Việt / số / ngày (trước đây dùng
+          // toán tử < nên "Ánh" bị xếp sau "Zed")
+          const cmp = TypeSystem.compare(va, vb);
+          if (cmp !== 0) return dir === 'desc' ? -cmp : cmp;
         }
         return 0;
       });
@@ -8797,7 +9555,19 @@ class ApexGrid {
 
     s.totalRows = data.length;
 
-    // 5. Paginate
+    // 5a. Virtual scroll: không phân trang — render theo cửa sổ cuộn
+    if (this._isVirtual()) {
+      s.page = 1;
+      s.displayData = data;
+      this._renderBody();
+      this._renderFooter();
+      this.opts.onDataLoaded && this.opts.onDataLoaded(s.displayData);
+      return;
+    }
+
+    // 5. Paginate — kéo page về trang cuối nếu lọc làm giảm số trang
+    const maxPage = Math.max(1, Math.ceil(s.totalRows / s.pageSize));
+    if (s.page > maxPage) s.page = maxPage;
     const start     = (s.page - 1) * s.pageSize;
     s.displayData   = data.slice(start, start + s.pageSize);
 
@@ -8893,17 +9663,68 @@ class ApexGrid {
   // create trả về thành công, gọi hàm này để chèn row mới vào grid.
   commitNewRow(created) { this._commitNew(created, false); }
   clearNewRowBuffer()   { this._clearNewRowBuffer(); }
+  /**
+   * Áp dụng FilterGroup { logic: 'and'|'or', rules: [{ field, op, value, value2? }
+   * | nhóm lồng nhau] } — định dạng của QueryBuilder.getValue() và
+   * AIParser.parse(). Kết hợp (AND) với ô lọc / tìm kiếm / filter popup.
+   * Remote ops: gửi lên server trong tham số filter như 1 nhóm lồng.
+   * Truyền null hoặc nhóm rỗng để bỏ.
+   */
+  applyFilter(group) {
+    const valid = group && Array.isArray(group.rules) && this._countFilterRules(group) > 0;
+    this._state.advFilter = valid ? JSON.parse(JSON.stringify(group)) : null;
+    this._state.page = 1;
+    const r = this._requery();
+    this._renderFilterChips();
+    return r;
+  }
+
+  clearAdvancedFilter() { return this.applyFilter(null); }
+
+  /** FilterGroup đang áp dụng qua applyFilter() (hoặc null) */
+  getFilter() { return this._state.advFilter ? JSON.parse(JSON.stringify(this._state.advFilter)) : null; }
+
+  _countFilterRules(g) {
+    return (g?.rules || []).reduce((n, r) => n + (Array.isArray(r?.rules) ? this._countFilterRules(r) : 1), 0);
+  }
+
+  _matchFilterGroup(row, g) {
+    const rules = g.rules || [];
+    if (!rules.length) return true;
+    const test = r => {
+      if (Array.isArray(r.rules)) return this._matchFilterGroup(row, r);
+      const col = this._cols.find(c => c.field === r.field);
+      return TypeSystem.applyOperator(this._getField(row, r.field), r.op,
+        Array.isArray(r.value) && r.op === 'between' ? r.value[0] : r.value,
+        Array.isArray(r.value) && r.op === 'between' ? r.value[1] : r.value2,
+        col?.dataType);
+    };
+    return String(g.logic).toLowerCase() === 'or' ? rules.some(test) : rules.every(test);
+  }
+
+  /** Mô tả ngắn FilterGroup cho chip, vd "Lương > 30000000 và Hoạt động = true" */
+  _describeFilter(g) {
+    const sep = String(g.logic).toLowerCase() === 'or' ? ' hoặc ' : ' và ';
+    return (g.rules || []).map(r => {
+      if (Array.isArray(r.rules)) return `(${this._describeFilter(r)})`;
+      const cap = this._cols.find(c => c.field === r.field)?.caption || r.field;
+      const v = Array.isArray(r.value) ? r.value.join(r.op === 'between' ? ' – ' : ', ') : (r.value ?? '');
+      return `${cap} ${r.op}${v === '' ? '' : ' ' + v}`;
+    }).join(sep);
+  }
+
   clearFilters() {
     this._state.colFilters = {};
     this._state.colCheckFilters = {};
+    this._state.advFilter = null;
     this._state.globalSearch = '';
     if (this._$searchInput) this._$searchInput.value = '';
     this._state.page = 1;
-    this._applyAndRender();
+    this._requery();
     this._renderHeaders();
     this._renderFilterChips();
   }
-  goToPage(p)    { this._state.page = p; this._applyAndRender(); }
+  goToPage(p)    { this._state.page = p; return this._requery(); }
 
   getRow(key) {
     return this._findRow(key) || false;
@@ -8913,7 +9734,7 @@ class ApexGrid {
   setFilter(value) {
     this._state.globalSearch = value;
     this._state.page = 1;
-    this._applyAndRender();
+    return this._requery();
   }
 
   // Clear filter
@@ -8921,8 +9742,9 @@ class ApexGrid {
     this._state.globalSearch = '';
     this._state.colFilters = {};
     this._state.colCheckFilters = {};
+    this._state.advFilter = null;
     this._state.page = 1;
-    this._applyAndRender();
+    return this._requery();
   }
 
   // Update data (for SignalR updates)
@@ -8958,8 +9780,14 @@ class ApexGrid {
     // Cleanup drag-pan listeners if any exist
     // (pointer events are attached to _tableWrap and cleaned up automatically)
     
+    this._stopLoadingTimer();
+    this._unbindModeEvents();
+    // Bỏ mọi response load() còn đang bay về sau khi destroy
+    this._refreshSeq = (this._refreshSeq || 0) + 1;
+    this._destroyed = true;
+
     this.container.innerHTML = '';
-    this.container.classList.remove('apx-grid-host');
+    this.container.classList.remove('apx-grid-host', `apx-density-${this.opts.density}`);
   }
 }
 
@@ -8969,6 +9797,7 @@ mixin(ApexGrid.prototype, ApexGridEventsMixin.prototype);
 mixin(ApexGrid.prototype, ApexGridEditingMixin.prototype);
 mixin(ApexGrid.prototype, ApexGridSelectionMixin.prototype);
 mixin(ApexGrid.prototype, ApexGridImportExportMixin.prototype);
+mixin(ApexGrid.prototype, ApexGridModesMixin.prototype);
 
 // ── TreeList.js ──────────────────────────────────
 /**
@@ -9190,6 +10019,7 @@ class TreeList extends ApexGrid {
  * Toast, Alert Dialog, Progress Bar, Badge, Tooltip — dùng chung toàn bộ thư viện.
  */
 
+
 var _container = null;
 var _toastQueue = [];
 var _isProcessing = false;
@@ -9211,7 +10041,10 @@ function getContainer() {
 class Toast {
   /**
    * @param {object|string} opts
-   * opts.message  - text
+   * opts.message  - text (được escape — an toàn khi chứa dữ liệu từ server)
+   * opts.html     - true → message/icon/action.label được hiểu là HTML
+   *                 (chỉ dùng với nội dung bạn kiểm soát, KHÔNG dùng với
+   *                 dữ liệu từ người dùng/server — nguy cơ XSS)
    * opts.type     - 'success'|'error'|'warning'|'info'
    * opts.duration - ms (default 3000, 0 = permanent)
    * opts.icon     - override icon
@@ -9225,8 +10058,10 @@ class Toast {
       duration = 3000,
       icon,
       action,
-      id       = `toast_${Date.now()}`,
+      html     = false,
+      id       = `toast_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
     } = opts;
+    const t = v => (html ? String(v ?? '') : esc(v));
 
     const icons = { success: '✓', error: '✕', warning: '⚠', info: 'ℹ' };
     const colors = {
@@ -9253,10 +10088,10 @@ class Toast {
 
     el.innerHTML = `
       <span style="color:${c.icon};font-size:15px;font-weight:800;flex-shrink:0;line-height:1.4">
-        ${icon || icons[type]}
+        ${icon ? t(icon) : icons[type]}
       </span>
-      <span style="flex:1;line-height:1.5">${message}</span>
-      ${action ? `<button class="apx-toast-action" style="flex-shrink:0;padding:3px 9px;border-radius:5px;border:1.5px solid ${c.border};background:transparent;color:${c.icon};font-family:inherit;font-size:12px;font-weight:700;cursor:pointer;">${action.label}</button>` : ''}
+      <span style="flex:1;line-height:1.5">${t(message)}</span>
+      ${action ? `<button class="apx-toast-action" style="flex-shrink:0;padding:3px 9px;border-radius:5px;border:1.5px solid ${c.border};background:transparent;color:${c.icon};font-family:inherit;font-size:12px;font-weight:700;cursor:pointer;">${t(action.label)}</button>` : ''}
       <button class="apx-toast-close" style="flex-shrink:0;background:transparent;border:none;color:#94a3b8;cursor:pointer;font-size:14px;line-height:1;padding:0;margin-left:2px;">&times;</button>
     `;
 
@@ -9285,7 +10120,7 @@ class Toast {
   static info(msg, opts = {})    { return Toast.show({ message: msg, type: 'info',    ...opts }); }
 
   static dismiss(id) {
-    const el = document.querySelector(`[data-id="${id}"]`);
+    const el = [...document.querySelectorAll('[data-id]')].find(e => e.dataset.id === String(id));
     if (el) { el.style.opacity = '0'; setTimeout(() => el.remove(), 250); }
   }
 
@@ -9312,7 +10147,9 @@ class ConfirmDialog {
       cancelText = 'Hủy',
       type    = 'warning',  // 'warning'|'danger'|'info'
       width   = 380,
+      html    = false,      // true → title/message là HTML (chỉ nội dung tin cậy)
     } = opts;
+    const t = v => (html ? String(v ?? '') : esc(v));
 
     return new Promise(resolve => {
       const icons   = { warning: '⚠', danger: '🗑', info: 'ℹ' };
@@ -9326,15 +10163,22 @@ class ConfirmDialog {
       backdrop.innerHTML = `
         <div style="background:#fff;border-radius:14px;padding:30px 32px;width:${width}px;max-width:calc(100vw-32px);text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.25);animation:apx-dialog-in .2s cubic-bezier(.34,1.56,.64,1);">
           <div style="font-size:36px;margin-bottom:14px">${icons[type] || '⚠'}</div>
-          <div style="font-size:17px;font-weight:800;color:#0f172a;margin-bottom:8px;font-family:'DM Sans','Segoe UI',system-ui,sans-serif">${title}</div>
-          <div style="font-size:13.5px;color:#64748b;margin-bottom:26px;line-height:1.6;font-family:'DM Sans','Segoe UI',system-ui,sans-serif">${message}</div>
+          <div style="font-size:17px;font-weight:800;color:#0f172a;margin-bottom:8px;font-family:'DM Sans','Segoe UI',system-ui,sans-serif">${t(title)}</div>
+          <div style="font-size:13.5px;color:#64748b;margin-bottom:26px;line-height:1.6;font-family:'DM Sans','Segoe UI',system-ui,sans-serif">${t(message)}</div>
           <div style="display:flex;gap:10px;justify-content:center">
-            <button class="apx-dlg-cancel" style="padding:9px 22px;border-radius:8px;border:1.5px solid #e2e8f0;background:#fff;color:#475569;font-family:inherit;font-size:13.5px;font-weight:700;cursor:pointer;min-width:90px;">${cancelText}</button>
-            <button class="apx-dlg-ok" style="padding:9px 22px;border-radius:8px;border:1.5px solid ${color};background:${color};color:#fff;font-family:inherit;font-size:13.5px;font-weight:700;cursor:pointer;min-width:90px;">${okText}</button>
+            <button class="apx-dlg-cancel" style="padding:9px 22px;border-radius:8px;border:1.5px solid #e2e8f0;background:#fff;color:#475569;font-family:inherit;font-size:13.5px;font-weight:700;cursor:pointer;min-width:90px;">${esc(cancelText)}</button>
+            <button class="apx-dlg-ok" style="padding:9px 22px;border-radius:8px;border:1.5px solid ${color};background:${color};color:#fff;font-family:inherit;font-size:13.5px;font-weight:700;cursor:pointer;min-width:90px;">${esc(okText)}</button>
           </div>
         </div>`;
 
+      let closed = false;
+      const onKey = e => { if (e.key === 'Escape') close(false); };
       const close = (result) => {
+        if (closed) return;
+        closed = true;
+        // Gỡ listener phím trong mọi trường hợp đóng (trước đây chỉ gỡ khi
+        // bấm Escape → rò 1 listener mỗi lần đóng bằng chuột)
+        document.removeEventListener('keydown', onKey);
         backdrop.style.opacity = '0';
         setTimeout(() => { backdrop.remove(); resolve(result); }, 200);
       };
@@ -9342,7 +10186,7 @@ class ConfirmDialog {
       backdrop.querySelector('.apx-dlg-ok').addEventListener('click',     () => close(true));
       backdrop.querySelector('.apx-dlg-cancel').addEventListener('click', () => close(false));
       backdrop.addEventListener('click', e => { if (e.target === backdrop) close(false); });
-      document.addEventListener('keydown', function esc(e) { if (e.key === 'Escape') { close(false); document.removeEventListener('keydown', esc); } });
+      document.addEventListener('keydown', onKey);
 
       // Inject keyframe if not exists
       if (!document.querySelector('#apx-anim-style')) {
@@ -9443,11 +10287,14 @@ class Tooltip {
   }
 }
 
-// Auto-init tooltip on DOMContentLoaded
-if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', () => Tooltip.init());
-} else {
-  Tooltip.init();
+// Auto-init tooltip on DOMContentLoaded — chỉ khi có DOM (cho phép import
+// bundle trên Node/SSR/test runner mà không ném "document is not defined")
+if (typeof document !== 'undefined') {
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => Tooltip.init());
+  } else {
+    Tooltip.init();
+  }
 }
 
 // ═══════════════════════════════════════════════════════════
@@ -10111,561 +10958,247 @@ class ExcelExporter {
  */
 /**
  * ApexGrid v2.0 — AIParser.js
- * Chuyển đổi ngôn ngữ tự nhiên → FilterGroup JSON.
- * Hỗ trợ: Anthropic Claude API (qua claude.ai artifacts) hoặc keyword fallback.
+ * Chuyển câu lệnh ngôn ngữ tự nhiên → FilterGroup { logic, rules } bằng
+ * một model AI (vd Claude) mà BẠN cấu hình.
+ *
+ * AIParser KHÔNG tự đoán câu bằng từ khoá: thư viện không biết nghiệp vụ của
+ * bạn, mọi bộ luật cứng đều sai ở đâu đó. AIParser chỉ lo:
+ *   1. dựng prompt từ danh sách cột (fields) — có thể thay bằng systemPrompt
+ *   2. gửi tới backend của bạn (apiUrl) hoặc qua hàm transport tuỳ ý
+ *   3. kiểm tra kết quả model trả về theo fields (bỏ cột / toán tử không hợp
+ *      lệ, ép kiểu giá trị) trước khi đưa cho grid / QueryBuilder
  *
  * Ví dụ:
- *   "lương trên 30 triệu và phòng Engineering" → { logic:'and', rules:[...] }
- *   "nhân viên senior đang active"             → { logic:'and', rules:[...] }
+ *   const parser = new AIParser({
+ *     fields: [{ field: 'salary', label: 'Lương', dataType: 'number' }, ...],
+ *     apiUrl: '/api/ai-filter',               // backend gọi model, giữ API key
+ *   });
+ *   const filter = await parser.parse('lương trên 30 triệu và đang làm việc');
+ *   grid.applyFilter(filter);
  */
 
-// ── Keyword fallback engine ───────────────────────────────────
-
-// 3. FIX: Thêm rule phủ định lên đầu danh sách
-var VI_OPERATORS = [
-  // Phủ định - đặt ĐẦU TIÊN để ưu tiên match
-  { patterns: [/không\s+chứa|không\s+bao\s+gồm/i], op: 'notcontains' },
-  { patterns: [/không\s+bắt\s+đầu/i], op: '!startswith' },
-  { patterns: [/không\s+kết\s+thúc/i], op: '!endswith' },
-  // Các operator khác
-  { patterns: [/lớn hơn hoặc bằng|>=|từ|tối thiểu|không dưới/i], op: '>=' },
-  { patterns: [/nhỏ hơn hoặc bằng|<=|tối đa|không quá/i],        op: '<=' },
-  { patterns: [/lớn hơn|sau ngày|hơn|trên|>(?!=)/],               op: '>'  },
-  { patterns: [/nhỏ hơn|trước ngày|dưới|</],                      op: '<'  },
-  { patterns: [/không phải|không bằng|khác|ngoại trừ/i],          op: '!=' },
-  { patterns: [/chứa|có|bao gồm/i],                               op: 'contains' },
-  { patterns: [/bắt đầu với/i],                                    op: 'startswith' },
-  { patterns: [/kết thúc với/i],                                   op: 'endswith' },
-  { patterns: [/trống|rỗng|null|chưa điền/i],                     op: 'isblank' },
-  { patterns: [/không trống|đã có/i],                              op: 'isnotblank' },
-  { patterns: [/là|bằng|=/],                                       op: '='  },
+/** Toán tử hợp lệ — khớp TypeSystem.applyOperator / QueryBuilder */
+var AI_OPERATORS = [
+  '=', '!=', '>', '>=', '<', '<=', 'between',
+  'contains', 'notcontains', 'startswith', 'endswith',
+  'anyof', 'noneof', 'isblank', 'isnotblank',
 ];
+var NO_VALUE_OPS = new Set(['isblank', 'isnotblank']);
+var ARRAY_OPS    = new Set(['anyof', 'noneof']);
 
-function detectOperator(text) {
-  // Check phủ định đặc biệt trước
-  if (/không\s+chứa/i.test(text)) return 'notcontains';
-  if (/không\s+bắt\s+đầu/i.test(text)) return '!startswith';
-  if (/không\s+kết\s+thúc/i.test(text)) return '!endswith';
-  
-  for (const { patterns, op } of VI_OPERATORS) {
-    if (patterns.some(p => p.test(text))) return op;
-  }
-  return '=';
-}
+var pad2 = n => String(n).padStart(2, '0');
+var todayISO = () => { const d = new Date(); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`; };
 
-// 1. & 2. NEW: extractRange và extractDate helpers
-function extractNumber(text) {
-  // Handle "30 triệu", "1.5 tỷ", "500k", etc.
-  const m = text.match(/([\d,.]+)\s*(triệu|tỷ|ngàn|nghìn|k|m|b)?/i);
-  if (!m) return null;
-  let n = parseFloat(m[1].replace(/,/g, ''));
-  const unit = (m[2] || '').toLowerCase();
-  if (unit === 'triệu' || unit === 'm') n *= 1_000_000;
-  if (unit === 'tỷ'    || unit === 'b') n *= 1_000_000_000;
-  if (unit === 'ngàn'  || unit === 'nghìn' || unit === 'k') n *= 1_000;
-  return n;
-}
+/** System prompt mặc định — dựng từ fields, không gắn với nghiệp vụ nào */
+function defaultSystemPrompt(fields) {
+  const cols = fields.map(f => {
+    const extra = Array.isArray(f.values) && f.values.length
+      ? `, giá trị hợp lệ: ${f.values.map(v => JSON.stringify(v)).join(', ')}` : '';
+    const desc = f.description ? ` — ${f.description}` : '';
+    return `- "${f.field}" (nhãn: ${f.label || f.field}; kiểu: ${f.dataType || 'string'}${extra})${desc}`;
+  }).join('\n');
 
-/**
- * 2. NEW: extractDate - parse ngày tháng tiếng Việt
- * Hỗ trợ: dd/mm/yyyy, dd-mm-yyyy, "ngày X tháng Y năm Z",
- *         "hôm nay", "hôm qua", "tuần trước", "tháng trước"
- */
-function extractDate(text) {
-  const now = new Date();
-  
-  // Relative dates
-  if (/hôm nay/i.test(text)) return now.toISOString().slice(0, 10);
-  if (/hôm qua/i.test(text)) {
-    const d = new Date(now);
-    d.setDate(d.getDate() - 1);
-    return d.toISOString().slice(0, 10);
-  }
-  if (/tuần trước/i.test(text)) {
-    const d = new Date(now);
-    d.setDate(d.getDate() - 7);
-    return d.toISOString().slice(0, 10);
-  }
-  if (/tháng trước/i.test(text)) {
-    const d = new Date(now);
-    d.setMonth(d.getMonth() - 1);
-    return d.toISOString().slice(0, 10);
-  }
-  if (/năm trước/i.test(text)) {
-    const d = new Date(now);
-    d.setFullYear(d.getFullYear() - 1);
-    return d.toISOString().slice(0, 10);
-  }
-  if (/đầu năm/i.test(text)) {
-    return `${now.getFullYear()}-01-01`;
-  }
-  if (/cuối năm/i.test(text)) {
-    return `${now.getFullYear()}-12-31`;
-  }
-  
-  // dd/mm/yyyy or dd-mm-yyyy
-  const m = text.match(/(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})/);
-  if (m) {
-    const day = m[1].padStart(2, '0');
-    const month = m[2].padStart(2, '0');
-    const year = m[3];
-    return `${year}-${month}-${day}`;
-  }
-  
-  // "ngày X tháng Y năm Z"
-  const m2 = text.match(/ngày\s+(\d{1,2})\s+tháng\s+(\d{1,2})\s+năm\s+(\d{4})/i);
-  if (m2) {
-    const day = m2[1].padStart(2, '0');
-    const month = m2[2].padStart(2, '0');
-    const year = m2[3];
-    return `${year}-${month}-${day}`;
-  }
-  
-  // "ngày X tháng Y" (current year)
-  const m3 = text.match(/ngày\s+(\d{1,2})\s+tháng\s+(\d{1,2})(?!\s+năm)/i);
-  if (m3) {
-    const day = m3[1].padStart(2, '0');
-    const month = m3[2].padStart(2, '0');
-    const year = now.getFullYear();
-    return `${year}-${month}-${day}`;
-  }
-  
-  return null;
-}
+  return `Bạn chuyển câu lệnh lọc dữ liệu bằng ngôn ngữ tự nhiên (chủ yếu tiếng Việt) thành JSON filter.
 
-/**
- * 1. NEW: extractRange - parse range values for between operator
- * Patterns: "từ X đến Y", "từ X tới Y", "trong khoảng X-Y", "X đến Y"
- */
-function extractRange(text) {
-  // Pattern cho số: "từ 5 triệu đến 10 triệu", "từ 5 tới 10", "5-10"
-  const numPattern = /từ\s+([\d.,]+\s*(?:triệu|tỷ|ngàn|nghìn|k|m|b)?)\s*(?:đến|tới|->|-)\s*([\d.,]+\s*(?:triệu|tỷ|ngàn|nghìn|k|m|b)?)/i;
-  const m = text.match(numPattern);
-  if (!m) return null;
-  return [extractNumber(m[1]), extractNumber(m[2])];
-}
+CÁC CỘT:
+${cols || '(không có)'}
 
-/**
- * 1. NEW: extractDateRange - parse date ranges
- * Patterns: "từ 01/01/2023 đến 31/12/2023", "từ hôm nay đến tuần sau"
- */
-function extractDateRange(text) {
-  const datePattern = /từ\s+(\d{1,2}[\/\-]\d{1,2}[\/\-]\d{4}|hôm nay|hôm qua|tuần trước|tháng trước|năm trước|đầu năm|cuối năm|ngày\s+\d{1,2}\s+tháng\s+\d{1,2}(?:\s+năm\s+\d{4})?)\s*(?:đến|tới|đến ngày|tới ngày)\s+(\d{1,2}[\/\-]\d{1,2}[\/\-]\d{4}|hôm nay|hôm qua|tuần trước|tháng trước|năm trước|đầu năm|cuối năm|ngày\s+\d{1,2}\s+tháng\s+\d{1,2}(?:\s+năm\s+\d{4})?)/i;
-  const m = text.match(datePattern);
-  if (!m) return null;
-  const startDate = extractDate(m[1]);
-  const endDate = extractDate(m[2]);
-  if (startDate && endDate) return [startDate, endDate];
-  return null;
-}
+TOÁN TỬ: ${AI_OPERATORS.join(', ')}
 
-/**
- * 4. NEW: splitSegments - thông minh hơn, không cắt trong ngoặc kép
- */
-function splitSegments(prompt) {
-  const quotes = [];
-  // Replace quoted strings with placeholders
-  const masked = prompt.replace(/"([^"]+)"/g, (_, v) => {
-    quotes.push(v);
-    return `__Q${quotes.length - 1}__`;
-  });
-  // Also handle single quotes
-  const masked2 = masked.replace(/'([^']+)'/g, (_, v) => {
-    quotes.push(v);
-    return `__Q${quotes.length - 1}__`;
-  });
-  
-  // Split by connectors
-  const parts = masked2.split(/\bvà\b|\bhoặc\b|\band\b|\bor\b|[,;]/i)
-    .map(s => s.trim())
-    .filter(s => s.length > 2);
-  
-  // Restore quoted strings
-  return parts.map(s =>
-    s.replace(/__Q(\d+)__/g, (_, i) => quotes[Number(i)])
-  );
+QUY TẮC:
+- Chỉ dùng "field" có trong danh sách cột; bỏ qua điều kiện không ứng với cột nào.
+- Mỗi rule ứng với đúng 1 cột; câu có nhiều điều kiện thì tách thành nhiều rule.
+- number/currency: value là số (vd "30 triệu" → 30000000, "1,5 tỷ" → 1500000000).
+- date/datetime: value là chuỗi "YYYY-MM-DD" (datetime: "YYYY-MM-DDTHH:mm"). Hôm nay là ${todayISO()}.
+- boolean: dùng "=" với value true/false.
+- between: value là mảng [min, max]. anyof/noneof: value là mảng.
+- isblank/isnotblank: không cần value.
+- "logic" là "and" hoặc "or" giữa các rule; có thể lồng nhóm { "logic", "rules" } trong rules.
+
+Chỉ trả về JSON hợp lệ, không markdown, không giải thích:
+{"logic":"and","rules":[{"field":"...","op":"...","value":...}]}`;
 }
 
 // ── Main AIParser class ───────────────────────────────────────
 class AIParser {
   /**
    * @param {object} opts
-   * opts.fields   - [{field, label, dataType}] — column definitions for context
-   * opts.useAPI   - boolean — use Anthropic API (requires claude.ai artifact env)
+   * opts.fields       - [{ field, label, dataType, values?, description? }]
+   * opts.apiUrl       - endpoint backend nhận POST { model, max_tokens,
+   *                     system, messages } và gọi model (xem README.md).
+   *                     Trình duyệt KHÔNG gọi thẳng API của nhà cung cấp AI:
+   *                     làm vậy phải nhúng API key vào frontend.
+   * opts.headers      - header thêm cho request tới apiUrl (vd CSRF token)
+   * opts.transport    - async (request) => response — thay cho apiUrl khi
+   *                     bạn muốn tự gửi (axios, SignalR, SDK nội bộ...).
+   *                     response: object Message ({ content: [...] }),
+   *                     { text }, chuỗi JSON, hoặc chính FilterGroup.
+   * opts.model        - tên model gửi kèm cho backend (backend có thể bỏ qua)
+   * opts.maxTokens    - mặc định 1024
+   * opts.systemPrompt - string | (fields) => string — thay prompt mặc định
+   * opts.fallback     - async (prompt, error) => FilterGroup — dùng khi
+   *                     gọi model lỗi; không khai báo → parse() ném lỗi
    */
   constructor(opts = {}) {
     this.opts = {
-      fields:  opts.fields  || [],
-      useAPI:  opts.useAPI  || false,
-      model:   opts.model   || 'claude-sonnet-4-20250514',
+      fields:       [],
+      apiUrl:       null,
+      headers:      {},
+      transport:    null,
+      model:        'claude-opus-5-5',
+      maxTokens:    1024,
+      systemPrompt: null,
+      fallback:     null,
       ...opts,
+    };
+    if ('useAPI' in opts && !this.opts.apiUrl && !this.opts.transport) {
+      console.warn('[AIParser] useAPI đã bỏ — cấu hình apiUrl hoặc transport để gọi model.');
+    }
+  }
+
+  /** true khi đã cấu hình cách gọi model */
+  isConfigured() { return !!(this.opts.apiUrl || this.opts.transport); }
+
+  /** System prompt sẽ gửi đi */
+  getSystemPrompt() {
+    const sp = this.opts.systemPrompt;
+    if (typeof sp === 'function') return sp(this.opts.fields);
+    if (typeof sp === 'string' && sp.trim()) return sp;
+    return defaultSystemPrompt(this.opts.fields);
+  }
+
+  /** Request body gửi tới apiUrl / transport — tiện để debug hoặc log */
+  buildRequest(prompt) {
+    return {
+      model:      this.opts.model,
+      max_tokens: this.opts.maxTokens,
+      system:     this.getSystemPrompt(),
+      messages:   [{ role: 'user', content: String(prompt) }],
     };
   }
 
   /**
-   * Parse a natural language prompt into a FilterGroup
+   * Phân tích câu lệnh → FilterGroup đã được kiểm tra theo fields.
    * @param {string} prompt
-   * @returns {Promise<{logic, rules}>}
+   * @returns {Promise<{logic:'and'|'or', rules:Array}>}
    */
   async parse(prompt) {
     if (!prompt?.trim()) return { logic: 'and', rules: [] };
-
-    if (this.opts.useAPI) {
-      try {
-        return await this._parseWithClaude(prompt);
-      } catch (e) {
-        console.warn('[AIParser] API failed, falling back to keyword parser:', e.message);
-      }
-    }
-
-    return this._parseKeyword(prompt);
-  }
-
-  // ── Claude API parse ───────────────────────────────────────
-  async _parseWithClaude(prompt) {
-    const fieldDesc = this.opts.fields
-      .map(f => `  - "${f.field}" (${f.label}, type: ${f.dataType})`)
-      .join('\n');
-
-    const systemPrompt = `Bạn là AI chuyển đổi câu lệnh ngôn ngữ tự nhiên tiếng Việt sang JSON filter.
-
-COLUMNS:
-${fieldDesc || '  (không có thông tin cột)'}
-
-OPERATORS: =, !=, >, >=, <, <=, between, contains, notcontains, startswith, endswith, anyof, noneof, isblank, isnotblank
-
-QUY TẮC QUAN TRỌNG:
-1. Mỗi rule chỉ chứa GIÁ TRỊ THUẦN cho field đó — KHÔNG bao giờ gộp nhiều điều
-   kiện hoặc từ khóa của field khác vào value.
-2. Khi câu có nhiều điều kiện nối tiếp (tên + số + trạng thái...), PHẢI tách
-   thành nhiều rule riêng biệt, mỗi rule ứng với đúng 1 field.
-3. Giá trị của field dạng text (contains) CHỈ lấy phần danh từ ngay sau từ
-   ngữ cảnh (nhân viên, tên, khách hàng...) — KHÔNG lấy các từ phía sau thuộc
-   về điều kiện khác (lương, trạng thái, ngày...).
-4. Nếu phát hiện từ khóa số/đơn vị (triệu, tỷ, k, %, VNĐ) hoặc từ khóa so sánh
-   (trên, dưới, từ...đến, lớn hơn, nhỏ hơn) — đó LUÔN LÀ một rule riêng, không
-   thuộc về rule text phía trước.
-5. Range dùng "between" với value là array 2 phần tử [min, max].
-6. Nhiều giá trị cùng field nối bằng "hoặc" dùng "anyof" với value là array.
-
-Trả về JSON hợp lệ duy nhất — không có markdown, không có giải thích:
-{"logic":"and","rules":[{"field":"...","op":"...","value":"..."}]}
-
-VÍ DỤ ĐÚNG:
-- "lương trên 30 triệu"
-  → {"logic":"and","rules":[{"field":"salary","op":">","value":30000000}]}
-
-- "nhân viên active và senior"
-  → {"logic":"and","rules":[{"field":"status","op":"=","value":"active"},{"field":"level","op":"=","value":"senior"}]}
-
-- "nhân viên An lương trên 38 triệu"
-  → {"logic":"and","rules":[{"field":"name","op":"contains","value":"An"},{"field":"salary","op":">","value":38000000}]}
-  (CHÚ Ý: value của "name" CHỈ là "An", KHÔNG bao gồm "lương trên 38 triệu")
-
-- "khách hàng ABC ở Hà Nội"
-  → {"logic":"and","rules":[{"field":"customer","op":"contains","value":"ABC"},{"field":"city","op":"=","value":"Hà Nội"}]}
-
-- "lương từ 20 triệu đến 50 triệu"
-  → {"logic":"and","rules":[{"field":"salary","op":"between","value":[20000000,50000000]}]}
-
-- "phòng Engineering hoặc Sales"
-  → {"logic":"and","rules":[{"field":"department","op":"anyof","value":["Engineering","Sales"]}]}
-
-VÍ DỤ SAI (KHÔNG LÀM THEO):
-- "nhân viên An lương trên 38 triệu"
-  → SAI: {"rules":[{"field":"name","op":"contains","value":"An lương trên 38 triệu"}]}
-  (sai vì gộp toàn bộ phần sau vào 1 rule duy nhất, bỏ sót rule salary)`;
-
-    const response = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        model: this.opts.model,
-        max_tokens: 512,
-        system: systemPrompt,
-        messages: [{ role: 'user', content: prompt }],
-      }),
-    });
-
-    if (!response.ok) throw new Error(`API ${response.status}`);
-    const data = await response.json();
-    const text = data.content?.find(b => b.type === 'text')?.text || '';
-    const clean = text.replace(/```json|```/g, '').trim();
-
     try {
-      const parsed = JSON.parse(clean);
-      // Validate structure
-      if (!parsed.logic || !Array.isArray(parsed.rules)) throw new Error('Invalid structure');
-      return parsed;
-    } catch {
-      throw new Error('Invalid JSON from API');
+      if (!this.isConfigured()) {
+        throw new Error('AIParser chưa được cấu hình: khai báo apiUrl (endpoint backend) hoặc transport.');
+      }
+      const response = await this._send(this.buildRequest(prompt));
+      return this.validate(this._extractFilter(response));
+    } catch (err) {
+      if (typeof this.opts.fallback === 'function') {
+        return this.validate(await this.opts.fallback(prompt, err));
+      }
+      throw err;
     }
   }
 
-  // ── Keyword fallback ───────────────────────────────────────
-  _parseKeyword(prompt) {
-    const rules   = [];
-    const fields  = this.opts.fields;
-    const text    = prompt.toLowerCase();
-
-    // Determine logic
-    const logic = /\b(hoặc|or|hoặc là)\b/i.test(prompt) ? 'or' : 'and';
-
-    // 1. Check for "between" range FIRST (before other operators)
-    const numRange = extractRange(text);
-    const dateRange = extractDateRange(text);
-    
-    if (numRange) {
-      // Find the number field
-      const numField = fields.find(f => f.dataType === 'number' || f.dataType === 'currency');
-      if (numField) {
-        rules.push({ field: numField.field, op: 'between', value: numRange });
-      }
+  async _send(request) {
+    if (typeof this.opts.transport === 'function') {
+      return this.opts.transport(request);
     }
-    
-    if (dateRange) {
-      // Find the date field
-      const dateField = fields.find(f => f.dataType === 'date' || f.dataType === 'datetime');
-      if (dateField) {
-        rules.push({ field: dateField.field, op: 'between', value: dateRange });
-      }
-    }
-
-    // 5. MỞ RỘNG: contextPatterns dynamic từ fields + 4 pattern cũ làm fallback
-    const contextPatterns = [
-      // Person names
-      { 
-        contextWords: ['nhân viên', 'nhân sự', 'người', 'bạn', 'cộng tác viên'],
-        fieldMatchers: ['name', 'fullname', 'họ tên', 'tên', 'họ', 'nhân viên'],
-        labelMatchers: ['tên', 'họ tên', 'nhân viên', 'người', 'họ'],
-        defaultOp: 'contains'
-      },
-      // Product/Item names
-      {
-        contextWords: ['sản phẩm', 'mặt hàng', 'item', 'product', 'vật tư', 'nguyên liệu'],
-        fieldMatchers: ['name', 'productname', 'tên', 'mã', 'code', 'sku', 'item'],
-        labelMatchers: ['tên', 'sản phẩm', 'mã', 'code', 'sku'],
-        defaultOp: 'contains'
-      },
-      // Customer/Company
-      {
-        contextWords: ['khách', 'khách hàng', 'công ty', 'đối tác', 'vendor', 'customer'],
-        fieldMatchers: ['customer', 'company', 'client', 'vendor', 'tên', 'name', 'code'],
-        labelMatchers: ['khách', 'công ty', 'đối tác', 'tên', 'mã'],
-        defaultOp: 'contains'
-      },
-      // Location
-      {
-        contextWords: ['tại', 'ở', 'địa chỉ', 'khu vực', 'vùng', 'location', 'address'],
-        fieldMatchers: ['address', 'location', 'city', 'district', 'tỉnh', 'thành phố', 'quận'],
-        labelMatchers: ['địa chỉ', 'tỉnh', 'thành phố', 'quận', 'khu vực'],
-        defaultOp: 'contains'
-      }
-    ];
-
-    // Apply context patterns
-    for (const ctxPattern of contextPatterns) {
-      const hasContext = ctxPattern.contextWords.some(cw => prompt.toLowerCase().includes(cw));
-      if (!hasContext) continue;
-
-      const targetField = fields.find(f => {
-        const fieldLow = f.field.toLowerCase();
-        const labelLow = (f.label || '').toLowerCase();
-        return ctxPattern.fieldMatchers.some(m => fieldLow.includes(m)) ||
-               ctxPattern.labelMatchers.some(m => labelLow.includes(m));
-      });
-
-      if (!targetField) continue;
-
-      for (const cw of ctxPattern.contextWords) {
-        const regex = new RegExp(`${cw}\\s+([a-zA-ZÀ-ỹ0-9\\-\\s]{2,})`, 'gi');
-        const matches = [...prompt.matchAll(regex)];
-        for (const match of matches) {
-          let value = match[1]?.trim();
-          
-          const skipWords = ['lương', 'làm', 'ở', 'phòng', 'và', 'hoặc', 'người', 'bạn', 'tên', 'nhân viên', 'có', 'cũng', 'mà', 'thì', 'trên', 'dưới', 'sau', 'trước', 'trong', 'ngoài', 'với', 'của', 'là', 'không', 'được', 'phải', 'senior', 'junior', 'mid', 'lead', 'manager', 'active', 'inactive', 'status'];
-          if (!value || skipWords.includes(value.toLowerCase())) {
-            continue;
-          }
-          
-          // Check if this field already has a rule
-          if (rules.some(r => r.field === targetField.field)) break;
-          
-          rules.push({ field: targetField.field, op: ctxPattern.defaultOp, value });
-          break;
-        }
-        if (rules.some(r => r.field === targetField.field)) break;
-      }
-      if (rules.some(r => r.field === targetField.field)) break;
-    }
-
-    // 5. NEW: Dynamic context patterns from fields (generic pass)
-    for (const f of fields) {
-      if (rules.some(r => r.field === f.field)) continue;
-      if (f.dataType !== 'string') continue;
-      
-      const label = (f.label || f.field).toLowerCase();
-      // Escape regex special characters in label
-      const escapedLabel = label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      // Pattern: "label là value", "label chứa value", "label = value"
-      const regex = new RegExp(`${escapedLabel}\\s+(?:là|chứa|=)?\\s*["']?([a-zA-ZÀ-ỹ0-9\\-\\s]{2,30}?)["']?(?:\\s+(?:và|hoặc|,|;)|$)`, 'i');
-      const m = prompt.match(regex);
-      if (m && m[1]?.trim()) {
-        const value = m[1].trim();
-        // Skip common connector words
-        if (!['và', 'hoặc', 'the', 'có', 'là', 'trong', 'của'].includes(value.toLowerCase())) {
-          rules.push({ field: f.field, op: 'contains', value });
-        }
-      }
-    }
-
-    // 4. FIX: Use smart splitSegments instead of simple split
-    const segments = splitSegments(prompt);
-
-    segments.forEach(seg => {
-      const segLow = seg.toLowerCase();
-
-      // 6. NEW: Check for multi-value "anyof" pattern first
-      // Pattern: "field value1 hoặc value2" in same segment
-      for (const f of fields) {
-        if (rules.some(r => r.field === f.field)) continue;
-        
-        const aliases = [f.field.toLowerCase(), (f.label || '').toLowerCase()].filter(Boolean);
-        const matched = aliases.some(a => a && segLow.includes(a));
-        if (!matched) continue;
-
-        // Check for "hoặc" multi-value pattern
-        const multiM = seg.match(new RegExp(`(?:${aliases.join('|')})\\s+(.+?)\\s+hoặc\\s+(.+?)(?:\\s+(?:và|,|;|$))`, 'i'));
-        if (multiM) {
-          const values = [multiM[1].trim(), multiM[2].trim()]
-            .map(v => v.replace(/["']/g, '').trim())
-            .filter(v => v.length > 0);
-          if (values.length >= 2) {
-            rules.push({ field: f.field, op: 'anyof', value: values });
-            return; // Move to next segment
-          }
-        }
-      }
-
-      // Standard single-value processing
-      for (const f of fields) {
-        if (rules.some(r => r.field === f.field)) continue;
-        
-        const aliases = [f.field.toLowerCase(), (f.label || '').toLowerCase()];
-        const matched = aliases.some(a => a && segLow.includes(a));
-        if (!matched) continue;
-
-        const op    = detectOperator(seg);
-        let value;
-
-        if (['isblank','isnotblank'].includes(op)) {
-          value = '';
-        } else if (f.dataType === 'number' || f.dataType === 'currency') {
-          // Check if this segment already handled by range detection
-          if (rules.some(r => r.op === 'between' && r.field === f.field)) continue;
-          value = extractNumber(seg);
-          if (value === null) continue;
-        } else if (f.dataType === 'boolean') {
-          value = /có|yes|true|bật|active|đang/i.test(seg);
-        } else if (f.dataType === 'date' || f.dataType === 'datetime') {
-          // 2. NEW: Use extractDate for date fields
-          value = extractDate(seg);
-          if (value === null) {
-            // Fallback: try to extract string value
-            const afterAlias = aliases.reduce((s, a) => {
-              if (!a) return s;
-              const idx = s.toLowerCase().indexOf(a);
-              return idx !== -1 ? s.slice(idx + a.length) : s;
-            }, seg);
-            value = afterAlias
-              .replace(/lớn hơn|nhỏ hơn|bằng|chứa|là|hoặc bằng|tối thiểu|tối đa|trên|dưới|từ|sau|trước|ngày/gi, '')
-              .trim();
-            if (!value) continue;
-          }
-        } else {
-          // Extract value after operator keywords
-          const afterAlias = aliases.reduce((s, a) => {
-            if (!a) return s;
-            const idx = s.toLowerCase().indexOf(a);
-            return idx !== -1 ? s.slice(idx + a.length) : s;
-          }, seg);
-
-          // Remove operator words
-          value = afterAlias
-            .replace(/lớn hơn|nhỏ hơn|bằng|chứa|là|hoặc bằng|tối thiểu|tối đa|trên|dưới|từ|sau|trước/gi, '')
-            .trim();
-
-          if (!value) continue;
-        }
-
-        rules.push({ field: f.field, op, value });
-        break;
-      }
+    const res = await fetch(this.opts.apiUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...this.opts.headers },
+      body: JSON.stringify(request),
     });
+    if (!res.ok) throw new Error(`AI API lỗi HTTP ${res.status}`);
+    return res.json();
+  }
 
-    // Heuristic: detect active/inactive, level keywords
-    if (!rules.length) {
-      for (const f of fields) {
-        if (f.dataType !== 'string' && f.dataType !== 'enum') continue;
-        const fieldLow = f.field.toLowerCase();
-        const words = text.match(/\b[a-zA-ZÀ-ỹ]+\b/g) || [];
-        for (const word of words) {
-          if (['và','hoặc','the','có','là','trong','của'].includes(word)) continue;
-          if (word.length > 2) {
-            rules.push({ field: f.field, op: 'contains', value: word });
-            break;
-          }
-        }
-        if (rules.length) break;
-      }
+  /** Lấy FilterGroup từ các dạng response thường gặp */
+  _extractFilter(response) {
+    if (response && typeof response === 'object' && Array.isArray(response.rules)) return response;
+    let text = '';
+    if (typeof response === 'string') text = response;
+    else if (typeof response?.text === 'string') text = response.text;
+    else if (Array.isArray(response?.content)) {
+      text = response.content.filter(b => b?.type === 'text').map(b => b.text).join('');
     }
-
-    return { logic, rules };
+    // Bỏ ```json ... ``` nếu model lỡ bọc markdown, lấy đoạn { ... } ngoài cùng
+    const clean = text.replace(/```(?:json)?/gi, '').trim();
+    const start = clean.indexOf('{'), end = clean.lastIndexOf('}');
+    if (start === -1 || end <= start) throw new Error('Model không trả về JSON filter.');
+    try {
+      return JSON.parse(clean.slice(start, end + 1));
+    } catch {
+      throw new Error('JSON filter từ model không hợp lệ.');
+    }
   }
 
   /**
-   * Suggest example prompts based on field definitions
-   * 7. NEW: Thêm ví dụ cho between, date, anyof
+   * Kiểm tra & chuẩn hoá FilterGroup theo fields:
+   * bỏ rule có cột / toán tử không hợp lệ, ép kiểu value theo dataType.
+   * Rule bị bỏ được ghi vào kết quả qua thuộc tính không-enumerable `dropped`.
    */
-  getSuggestions() {
-    const examples = [];
-    const fields = this.opts.fields;
+  validate(group) {
+    const fieldMap = new Map(this.opts.fields.map(f => [f.field, f]));
+    const dropped = [];
 
-    fields.forEach(f => {
-      const label = f.label || f.field;
-      
-      if (f.dataType === 'number' || f.dataType === 'currency') {
-        examples.push(`${label} trên 1 triệu`);
-        examples.push(`${label} từ 5 triệu đến 10 triệu`);
-        examples.push(`${label} trong khoảng 10-50 triệu`);
+    const coerce = (v, type) => {
+      if (v === null || v === undefined) return v;
+      switch (type) {
+        case 'number':
+        case 'currency': {
+          const n = typeof v === 'number' ? v : Number(String(v).replace(/[\s,_]/g, ''));
+          return Number.isFinite(n) ? n : undefined;
+        }
+        case 'boolean':
+          if (typeof v === 'boolean') return v;
+          if (/^(true|1|yes|có)$/i.test(String(v))) return true;
+          if (/^(false|0|no|không)$/i.test(String(v))) return false;
+          return undefined;
+        default:
+          return typeof v === 'object' ? undefined : (typeof v === 'string' ? v : String(v));
       }
-      if (f.dataType === 'string') {
-        examples.push(`${label} chứa "..."`);
-        examples.push(`${label} bắt đầu với "A"`);
-        examples.push(`${label} là Engineering hoặc Sales`);
-      }
-      if (f.dataType === 'date' || f.dataType === 'datetime') {
-        examples.push(`${label} sau 01/01/2023`);
-        examples.push(`${label} từ 01/01/2023 đến 31/12/2023`);
-        examples.push(`${label} hôm nay`);
-        examples.push(`${label} hôm qua`);
-        examples.push(`${label} tháng trước`);
-      }
-      if (f.dataType === 'boolean') {
-        examples.push(`${label} có / không có`);
-      }
-      if (f.dataType === 'enum') {
-        examples.push(`${label} là value1 hoặc value2`);
-      }
-    });
+    };
 
-    // Add general examples
-    examples.push('tất cả nhân viên active');
-    examples.push('không chứa "test"');
-    examples.push('từ 10 triệu đến 20 triệu và phòng Engineering');
+    const walk = (g, depth) => {
+      const logic = String(g?.logic || 'and').toLowerCase() === 'or' ? 'or' : 'and';
+      const rules = [];
+      for (const r of Array.isArray(g?.rules) ? g.rules : []) {
+        if (r && Array.isArray(r.rules)) {
+          if (depth < 5) {
+            const sub = walk(r, depth + 1);
+            if (sub.rules.length) rules.push(sub);
+          }
+          continue;
+        }
+        const f = fieldMap.get(r?.field);
+        const op = String(r?.op || '').toLowerCase() === '<>' ? '!=' : String(r?.op || '').toLowerCase();
+        if (!f || !AI_OPERATORS.includes(op)) { dropped.push({ rule: r, reason: !f ? 'unknown field' : 'unknown op' }); continue; }
+        const type = f.dataType || 'string';
+        const out = { field: f.field, op };
 
-    // Remove duplicates and limit
-    return [...new Set(examples)].slice(0, 15);
+        if (NO_VALUE_OPS.has(op)) { rules.push(out); continue; }
+        if (op === 'between') {
+          const arr = Array.isArray(r.value) ? r.value : [r.value, r.value2];
+          const lo = coerce(arr[0], type), hi = coerce(arr[1], type);
+          if (lo === undefined || hi === undefined || lo === null || hi === null) { dropped.push({ rule: r, reason: 'bad value' }); continue; }
+          out.value = [lo, hi];
+        } else if (ARRAY_OPS.has(op)) {
+          const arr = (Array.isArray(r.value) ? r.value : [r.value]).map(v => coerce(v, type)).filter(v => v !== undefined);
+          if (!arr.length) { dropped.push({ rule: r, reason: 'bad value' }); continue; }
+          out.value = arr;
+        } else {
+          const v = coerce(Array.isArray(r.value) ? r.value[0] : r.value, type);
+          if (v === undefined) { dropped.push({ rule: r, reason: 'bad value' }); continue; }
+          out.value = v;
+        }
+        rules.push(out);
+      }
+      return { logic, rules };
+    };
+
+    const result = walk(group, 0);
+    Object.defineProperty(result, 'dropped', { value: dropped, enumerable: false });
+    if (dropped.length) console.warn('[AIParser] bỏ rule không hợp lệ:', dropped);
+    return result;
   }
 }
 
@@ -10682,15 +11215,18 @@ class AISearchBar {
     this.opts = {
       parser:     opts.parser     || null,  // AIParser instance
       onFilter:   opts.onFilter   || null,  // (filterGroup) => void
-      placeholder:opts.placeholder|| '🤖 Tìm kiếm bằng ngôn ngữ tự nhiên... (VD: "lương > 30tr và senior")',
-      useAPI:     opts.useAPI     || false,
+      placeholder:opts.placeholder|| '🤖 Tìm kiếm bằng ngôn ngữ tự nhiên...',
       ...opts,
     };
 
-    this._parser = this.opts.parser || new AIParser({
-      fields:  opts.fields || [],
-      useAPI:  opts.useAPI || false,
-    });
+    // Không truyền parser → tạo từ các option của AIParser truyền kèm
+    // (fields, apiUrl, headers, transport, model, systemPrompt, fallback)
+    if (!this.opts.parser) {
+      const { parser, onFilter, placeholder, ...parserOpts } = opts;
+      this._parser = new AIParser(parserOpts);
+    } else {
+      this._parser = this.opts.parser;
+    }
 
     this._build();
   }
@@ -10699,7 +11235,7 @@ class AISearchBar {
     this.el.innerHTML = `
       <div class="apx-ai-bar">
         <div class="apx-ai-icon" title="AI Search">🤖</div>
-        <input class="apx-ai-input" type="text" placeholder="${this.opts.placeholder}" autocomplete="off" spellcheck="false">
+        <input class="apx-ai-input" type="text" placeholder="${esc(this.opts.placeholder)}" autocomplete="off" spellcheck="false">
         <button class="apx-ai-parse-btn" title="Parse (Enter)">→</button>
         <div class="apx-ai-status" style="display:none">
           <div class="apx-ai-spinner"></div>
@@ -10732,7 +11268,7 @@ class AISearchBar {
       this._$result.style.display = 'block';
       this._$result.innerHTML = `
         <div class="apx-ai-parsed-label">Đã hiểu:</div>
-        <code class="apx-ai-parsed-json">${JSON.stringify(filter, null, 2)}</code>
+        <code class="apx-ai-parsed-json">${esc(JSON.stringify(filter, null, 2))}</code>
         <button class="apx-ai-apply-btn">✓ Áp dụng filter này</button>
         <button class="apx-ai-clear-btn">✕</button>
       `;
@@ -10745,7 +11281,7 @@ class AISearchBar {
       });
     } catch (err) {
       this._$result.style.display = 'block';
-      this._$result.innerHTML = `<div class="apx-ai-error">✕ Không thể phân tích: ${err.message}</div>`;
+      this._$result.innerHTML = `<div class="apx-ai-error">✕ Không thể phân tích: ${esc(err.message)}</div>`;
     } finally {
       this._$btn.disabled    = false;
       this._$status.style.display = 'none';
@@ -10768,6 +11304,7 @@ class AISearchBar {
  * Dùng inline trong grid cells (cellTemplate) hoặc standalone.
  * Zero dependency — tất cả bằng SVG thuần.
  */
+
 
 // ── Tiny palette ─────────────────────────────────────────────
 var PALETTE = [
@@ -11067,7 +11604,7 @@ class DonutChart {
         row.style.cssText = 'display:flex;align-items:center;gap:7px';
         row.innerHTML = `
           <span style="width:10px;height:10px;border-radius:50%;background:${color};flex-shrink:0"></span>
-          <span style="color:#374151;font-weight:600;white-space:nowrap">${seg.label || ''}</span>
+          <span style="color:#374151;font-weight:600;white-space:nowrap">${esc(seg.label)}</span>
           <span style="color:#94a3b8;margin-left:auto;padding-left:12px;font-variant-numeric:tabular-nums">${pct}%</span>`;
         legend.appendChild(row);
       });
@@ -11234,8 +11771,8 @@ class ChartPanel {
         const isPos  = typeof m.change === 'number' ? m.change >= 0 : true;
         const chgStr = m.change != null ? `${isPos ? '▲' : '▼'} ${Math.abs(m.change)}%` : '';
         card.innerHTML = `
-          <div class="apx-cp-metric-label">${m.label || ''}</div>
-          <div class="apx-cp-metric-value" style="color:${m.color || '#0f172a'}">${m.value ?? ''}</div>
+          <div class="apx-cp-metric-label">${esc(m.label)}</div>
+          <div class="apx-cp-metric-value" style="color:${esc(m.color || '#0f172a')}">${esc(m.value)}</div>
           ${chgStr ? `<div class="apx-cp-metric-change ${isPos ? 'pos' : 'neg'}">${chgStr}</div>` : ''}
           <div class="apx-cp-metric-spark" id="sp_${Math.random().toString(36).slice(2,8)}"></div>
         `;

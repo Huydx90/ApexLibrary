@@ -5,6 +5,8 @@
  * Zero dependency — tất cả bằng SVG thuần.
  */
 
+import { esc } from '../core/TypeSystem.js';
+
 // ── Tiny palette ─────────────────────────────────────────────
 const PALETTE = [
   '#2563eb','#7c3aed','#db2777','#dc2626',
@@ -303,7 +305,7 @@ export class DonutChart {
         row.style.cssText = 'display:flex;align-items:center;gap:7px';
         row.innerHTML = `
           <span style="width:10px;height:10px;border-radius:50%;background:${color};flex-shrink:0"></span>
-          <span style="color:#374151;font-weight:600;white-space:nowrap">${seg.label || ''}</span>
+          <span style="color:#374151;font-weight:600;white-space:nowrap">${esc(seg.label)}</span>
           <span style="color:#94a3b8;margin-left:auto;padding-left:12px;font-variant-numeric:tabular-nums">${pct}%</span>`;
         legend.appendChild(row);
       });
@@ -470,8 +472,8 @@ export class ChartPanel {
         const isPos  = typeof m.change === 'number' ? m.change >= 0 : true;
         const chgStr = m.change != null ? `${isPos ? '▲' : '▼'} ${Math.abs(m.change)}%` : '';
         card.innerHTML = `
-          <div class="apx-cp-metric-label">${m.label || ''}</div>
-          <div class="apx-cp-metric-value" style="color:${m.color || '#0f172a'}">${m.value ?? ''}</div>
+          <div class="apx-cp-metric-label">${esc(m.label)}</div>
+          <div class="apx-cp-metric-value" style="color:${esc(m.color || '#0f172a')}">${esc(m.value)}</div>
           ${chgStr ? `<div class="apx-cp-metric-change ${isPos ? 'pos' : 'neg'}">${chgStr}</div>` : ''}
           <div class="apx-cp-metric-spark" id="sp_${Math.random().toString(36).slice(2,8)}"></div>
         `;

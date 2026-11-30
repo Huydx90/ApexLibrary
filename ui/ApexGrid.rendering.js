@@ -258,11 +258,23 @@ export class ApexGridRenderingMixin {
       this._$chips.appendChild(chip);
     });
 
+    // Bộ lọc nâng cao (grid.applyFilter — từ QueryBuilder / AIParser)
+    if (this._state.advFilter) {
+      const chip = document.createElement('div');
+      chip.className = 'apx-chip apx-chip-adv';
+      chip.title = this._describeFilter(this._state.advFilter);
+      chip.innerHTML = `
+        <span class="apx-chip-label"><strong>${esc(this.opts.lang.advancedFilter || 'Bộ lọc')}</strong>: ${esc(chip.title)}</span>
+        <button class="apx-chip-remove" data-adv="1">×</button>`;
+      this._$chips.appendChild(chip);
+    }
+
     this._$chips.querySelectorAll('.apx-chip-remove').forEach(btn => {
       btn.addEventListener('click', () => {
+        if (btn.dataset.adv) { this.clearAdvancedFilter(); return; }
         delete this._state.colCheckFilters[btn.dataset.field];
         this._state.page = 1;
-        this._applyAndRender();
+        this._requery();
         this._renderHeaders();
         this._renderFilterChips();
       });
@@ -273,6 +285,8 @@ export class ApexGridRenderingMixin {
   _renderBody() {
     const s = this._state;
     const tbody = this._$tbody;
+
+    if (this._isVirtual() && s.displayData.length) return this._renderBodyVirtual();
 
     if (!s.displayData.length && !s.newRowBuffer) {
       tbody.innerHTML = `<tr class="apx-empty-row">
@@ -439,7 +453,7 @@ export class ApexGridRenderingMixin {
         style="text-align:${col.align}" data-field="${esc(col.field)}">${display}</td>`;
     });
 
-    return `<tr class="apx-row${altClass}${extraRowClass}"${rowStyleAttr} data-key="${esc(String(key))}">${cells}</tr>`;
+    return `<tr class="apx-row${altClass}${extraRowClass}${this._rowExtraClass(key)}"${rowStyleAttr}${this._rowExtraAttrs(key)} data-key="${esc(String(key))}">${cells}</tr>`;
   }
 
   _rowEditing(buffer, key, isNew) {
@@ -473,7 +487,7 @@ export class ApexGridRenderingMixin {
         // Custom frozen column editor
         const val = this._getField(buffer, col.field) ?? '';
         let editor;
-        if (!col.allowEdit) {
+        if (!this._isColEditable(col, isNew)) {
           editor = `<span class="apx-cell-ro">${TypeSystem.formatValue(val, col.dataType, { format: col.format })}</span>`;
         } else if (col.editorType === 'checkbox') {
           editor = `<input type="checkbox" class="apx-editor apx-ed-check" data-field="${esc(col.field)}" ${val ? 'checked' : ''}>`;
@@ -521,7 +535,7 @@ export class ApexGridRenderingMixin {
       const val  = this._getField(buffer, col.field) ?? '';
       let editor;
 
-      if (!col.allowEdit) {
+      if (!this._isColEditable(col, isNew)) {
         editor = `<span class="apx-cell-ro">${TypeSystem.formatValue(val, col.dataType, { format: col.format })}</span>`;
       } else if (col.editTemplate) {
         editor = col.editTemplate(val, buffer);
@@ -620,6 +634,18 @@ export class ApexGridRenderingMixin {
     const start  = Math.min((s.page - 1) * s.pageSize + 1, total);
     const end    = Math.min(s.page * s.pageSize, total);
     const L      = this.opts.lang;
+    const virtual = this._isVirtual();
+    const sizeWrap = this.container.querySelector('.apx-pagesize-wrap');
+    if (sizeWrap) sizeWrap.style.display = virtual ? 'none' : '';
+
+    if (virtual) {
+      this._$rowInfo.innerHTML = total > 0 ? `<strong>${total}</strong> ${L.rows}` : `0 ${L.rows}`;
+      if (this.opts.allowSelection && s.selectedKeys.size > 0) {
+        this._$rowInfo.innerHTML += ` &nbsp;·&nbsp; <strong style="color:var(--apx-primary)">✓ ${s.selectedKeys.size} đã chọn</strong>`;
+      }
+      this._$pager.innerHTML = '';
+      return;
+    }
 
     this._$rowInfo.innerHTML = total > 0
       ? `${L.showing} <strong>${start}</strong> ${L.to} <strong>${end}</strong> ${L.of} <strong>${total}</strong> ${L.rows}`

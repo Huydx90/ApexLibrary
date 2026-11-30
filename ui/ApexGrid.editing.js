@@ -52,6 +52,7 @@ export class ApexGridEditingMixin {
     this._cleanupMultiEditors(this._state.editingKey, false);
     this._state.editingKey = null;
     this._state.editBuffer = null;
+    this._state.editingField = null;
     this._closeEditForm();
     this._renderBody();
   }
@@ -432,6 +433,8 @@ export class ApexGridEditingMixin {
     const buf = this._state.editBuffer;
     if (!buf) return;
     this._normalizeBeforeSave(buf);
+    // editMode 'batch': chỉ ghi tạm, gửi đi khi gọi saveChanges()
+    if (this._isBatchMode()) return this._stageBatchEdit(key);
     const editAjax = this.opts.editAjax;
     
     // Build payload: send only changed fields if sendOnlyChangedFields is enabled
@@ -501,8 +504,10 @@ export class ApexGridEditingMixin {
       String(this._getField(r, this.opts.keyField)) === String(key)
     );
     if (idx !== -1) this._state.allData[idx] = updated;
+    this._cleanupMultiEditors(this._state.editingKey, false);
     this._state.editingKey = null;
     this._state.editBuffer = null;
+    this._state.editingField = null;
     
     // Show loading BEFORE re-rendering
     this._setLoading(true, this.opts.lang.saving || null);

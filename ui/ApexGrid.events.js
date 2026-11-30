@@ -16,6 +16,9 @@ export class ApexGridEventsMixin {
       this._resizeObserver.observe(this._$tableWrap);
     }
 
+    // Virtual scroll / cell & batch editing / row drag (ApexGrid.modes.js)
+    this._bindModeEvents();
+
     // Drag-to-Pan: bind once here (not on every header re-render) to avoid
     // stacking duplicate pointerdown/pointermove listeners on the persistent
     // table-wrap element, which was causing accidental click-swallowing
@@ -53,7 +56,7 @@ export class ApexGridEventsMixin {
       if (!inp) return;
       this._state.colFilters[inp.dataset.field] = inp.value.trim();
       this._state.page = 1;
-      this._applyAndRender();
+      this._requery();
     }, 300));
 
     // Body actions
@@ -79,7 +82,7 @@ export class ApexGridEventsMixin {
     this._$searchInput?.addEventListener('input', debounce(e => {
       this._state.globalSearch = e.target.value.trim();
       this._state.page = 1;
-      this._applyAndRender();
+      this._requery();
     }, 300));
 
     // Pager
@@ -87,7 +90,7 @@ export class ApexGridEventsMixin {
       const btn = e.target.closest('.apx-page-btn');
       if (btn && !btn.disabled) {
         this._state.page = parseInt(btn.dataset.page);
-        this._applyAndRender();
+        this._requery();
       }
     });
 
@@ -96,7 +99,7 @@ export class ApexGridEventsMixin {
       this._state.pageSize = parseInt(e.target.value);
       this._state.page     = 1;
       this._stateMgr?.savePageSize(this._state.pageSize);
-      this._applyAndRender();
+      this._requery();
     });
 
     // Dialog
@@ -195,7 +198,8 @@ export class ApexGridEventsMixin {
     this._lastActionFireId = fireId;
     this._lastActionFireAt = performance.now();
 
-    if (action === 'edit')        this._startEdit(key);
+    // Nút ✏ luôn sửa cả dòng (kể cả khi editMode='cell'/'batch')
+    if (action === 'edit')        { this._state.editingField = null; this._startEdit(key); }
     if (action === 'delete')      this._startDelete(key);
     if (action === 'save-edit')   this._saveEdit(key);
     if (action === 'cancel-edit') this._cancelEdit();
@@ -284,7 +288,7 @@ export class ApexGridEventsMixin {
     }
     s.page = 1;
     this._stateMgr?.saveSort(s.sort);
-    this._applyAndRender();
+    this._requery();
     this._renderHeaders();
   }
 
@@ -294,25 +298,50 @@ export class ApexGridEventsMixin {
       this._ingestData(this.opts.dataSource, this.opts.dataSource.length, true);
       return;
     }
+    // Mỗi lần refresh có 1 seq riêng; response về muộn của lần trước bị bỏ
+    // qua để không đè kết quả mới (vd gõ tìm kiếm / bấm trang liên tục).
+    const seq = this._refreshSeq = (this._refreshSeq || 0) + 1;
     this._setLoading(true);
     try {
+      const remoteOps = this._isRemoteOps();
       const params = {
         skip:   (this._state.page - 1) * this._state.pageSize,
         take:   this._state.pageSize,
         search: this._state.globalSearch,
-        filter: Object.entries(this._state.colFilters)
-          .filter(([, v]) => v)
-          .map(([field, v]) => ({ field, op: 'contains', value: v })),
+        filter: this._buildRemoteFilter(remoteOps),
         sort:   this._state.sort,
         requireTotalCount: true,
       };
       const { data, totalCount } = await this._ds.load(params);
+      if (seq !== this._refreshSeq || this._destroyed) return;   // response cũ
       this._ingestData(data, totalCount, false);
     } catch (err) {
-      this.opts.onError && this.opts.onError(err);
+      if (seq === this._refreshSeq) this.opts.onError && this.opts.onError(err);
     } finally {
-      this._setLoading(false);
+      if (seq === this._refreshSeq && !this._destroyed) this._setLoading(false);
     }
+  }
+
+  /**
+   * Filter gửi lên server. Ô lọc text → 'contains'; khi remoteOperations
+   * bật, bộ lọc checkbox (popup) cũng được gửi dưới dạng 'anyof' (trước
+   * đây bị bỏ qua, chỉ lọc trên trang hiện tại ở client).
+   */
+  _buildRemoteFilter(includeCheckFilters) {
+    const colType = f => this._cols.find(c => c.field === f)?.dataType;
+    const rules = Object.entries(this._state.colFilters)
+      .filter(([, v]) => v)
+      .map(([field, v]) => ({ field, op: 'contains', value: v }));
+    if (includeCheckFilters) {
+      Object.entries(this._state.colCheckFilters).forEach(([field, set]) => {
+        if (!set) return;
+        const values = [...set].map(k => (k === '__null__' ? null : k));
+        rules.push({ field, op: 'anyof', value: values, dataType: colType(field) });
+      });
+      // Bộ lọc nâng cao (applyFilter) — gửi như 1 nhóm lồng { logic, rules }
+      if (this._state.advFilter) rules.push(JSON.parse(JSON.stringify(this._state.advFilter)));
+    }
+    return rules;
   }
 
   _bindColResize() {
@@ -375,6 +404,8 @@ export class ApexGridEventsMixin {
       const tag = e.target.tagName;
       if (['INPUT','SELECT','BUTTON','TEXTAREA','A'].includes(tag)) return;
       if (e.target.closest('[data-action],[data-role="resizer"],.apx-col-resizer,.apx-filter-icon-btn,.apx-sel-cb,.apx-sel-all')) return;
+      // Dòng kéo-thả được (allowRowDrag) → để HTML5 drag & drop xử lý
+      if (e.target.closest('tr[draggable="true"]')) return;
 
       cancelAnimationFrame(rafId);
       isPanning   = true;
@@ -387,13 +418,10 @@ export class ApexGridEventsMixin {
       scrollLeft0 = wrap.scrollLeft;
       scrollTop0  = wrap.scrollTop;
       velX = velY = 0;
-
-      wrap.setPointerCapture(e.pointerId);
-      // Disable browser's native pan/scroll for both axes so pointermove
-      // receives all movement without being intercepted (especially vertical
-      // scroll on desktop which browsers handle natively).
-      wrap.style.touchAction = 'none';
-      wrap.classList.add('apx-panning');
+      // KHÔNG setPointerCapture ở đây: capture ngay từ pointerdown khiến
+      // sự kiện click sau đó có target là .apx-table-wrap thay vì ô được
+      // bấm → onRowClick / dblclick chọn dòng / sửa ô không bao giờ chạy
+      // khi bấm chuột thật. Chỉ capture khi đã thực sự kéo (pointermove).
     }, { passive: false });
 
     wrap.addEventListener('pointermove', e => {
@@ -403,6 +431,12 @@ export class ApexGridEventsMixin {
       const dy = e.clientY - startY;
 
       if (!moved && Math.abs(dx) < THRESHOLD && Math.abs(dy) < THRESHOLD) return;
+      if (!moved) {
+        // Bắt đầu kéo thật → giờ mới capture pointer và tắt cuộn native
+        try { wrap.setPointerCapture(e.pointerId); } catch (_) { /* pointer đã nhả */ }
+        wrap.style.touchAction = 'none';
+        wrap.classList.add('apx-panning');
+      }
       moved = true;
 
       wrap.scrollLeft = scrollLeft0 - dx;

@@ -3,6 +3,8 @@
  * Toast, Alert Dialog, Progress Bar, Badge, Tooltip — dùng chung toàn bộ thư viện.
  */
 
+import { esc } from '../core/TypeSystem.js';
+
 let _container = null;
 let _toastQueue = [];
 let _isProcessing = false;
@@ -24,7 +26,10 @@ function getContainer() {
 export class Toast {
   /**
    * @param {object|string} opts
-   * opts.message  - text
+   * opts.message  - text (được escape — an toàn khi chứa dữ liệu từ server)
+   * opts.html     - true → message/icon/action.label được hiểu là HTML
+   *                 (chỉ dùng với nội dung bạn kiểm soát, KHÔNG dùng với
+   *                 dữ liệu từ người dùng/server — nguy cơ XSS)
    * opts.type     - 'success'|'error'|'warning'|'info'
    * opts.duration - ms (default 3000, 0 = permanent)
    * opts.icon     - override icon
@@ -38,8 +43,10 @@ export class Toast {
       duration = 3000,
       icon,
       action,
-      id       = `toast_${Date.now()}`,
+      html     = false,
+      id       = `toast_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
     } = opts;
+    const t = v => (html ? String(v ?? '') : esc(v));
 
     const icons = { success: '✓', error: '✕', warning: '⚠', info: 'ℹ' };
     const colors = {
@@ -66,10 +73,10 @@ export class Toast {
 
     el.innerHTML = `
       <span style="color:${c.icon};font-size:15px;font-weight:800;flex-shrink:0;line-height:1.4">
-        ${icon || icons[type]}
+        ${icon ? t(icon) : icons[type]}
       </span>
-      <span style="flex:1;line-height:1.5">${message}</span>
-      ${action ? `<button class="apx-toast-action" style="flex-shrink:0;padding:3px 9px;border-radius:5px;border:1.5px solid ${c.border};background:transparent;color:${c.icon};font-family:inherit;font-size:12px;font-weight:700;cursor:pointer;">${action.label}</button>` : ''}
+      <span style="flex:1;line-height:1.5">${t(message)}</span>
+      ${action ? `<button class="apx-toast-action" style="flex-shrink:0;padding:3px 9px;border-radius:5px;border:1.5px solid ${c.border};background:transparent;color:${c.icon};font-family:inherit;font-size:12px;font-weight:700;cursor:pointer;">${t(action.label)}</button>` : ''}
       <button class="apx-toast-close" style="flex-shrink:0;background:transparent;border:none;color:#94a3b8;cursor:pointer;font-size:14px;line-height:1;padding:0;margin-left:2px;">&times;</button>
     `;
 
@@ -98,7 +105,7 @@ export class Toast {
   static info(msg, opts = {})    { return Toast.show({ message: msg, type: 'info',    ...opts }); }
 
   static dismiss(id) {
-    const el = document.querySelector(`[data-id="${id}"]`);
+    const el = [...document.querySelectorAll('[data-id]')].find(e => e.dataset.id === String(id));
     if (el) { el.style.opacity = '0'; setTimeout(() => el.remove(), 250); }
   }
 
@@ -125,7 +132,9 @@ export class ConfirmDialog {
       cancelText = 'Hủy',
       type    = 'warning',  // 'warning'|'danger'|'info'
       width   = 380,
+      html    = false,      // true → title/message là HTML (chỉ nội dung tin cậy)
     } = opts;
+    const t = v => (html ? String(v ?? '') : esc(v));
 
     return new Promise(resolve => {
       const icons   = { warning: '⚠', danger: '🗑', info: 'ℹ' };
@@ -139,15 +148,22 @@ export class ConfirmDialog {
       backdrop.innerHTML = `
         <div style="background:#fff;border-radius:14px;padding:30px 32px;width:${width}px;max-width:calc(100vw-32px);text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.25);animation:apx-dialog-in .2s cubic-bezier(.34,1.56,.64,1);">
           <div style="font-size:36px;margin-bottom:14px">${icons[type] || '⚠'}</div>
-          <div style="font-size:17px;font-weight:800;color:#0f172a;margin-bottom:8px;font-family:'DM Sans','Segoe UI',system-ui,sans-serif">${title}</div>
-          <div style="font-size:13.5px;color:#64748b;margin-bottom:26px;line-height:1.6;font-family:'DM Sans','Segoe UI',system-ui,sans-serif">${message}</div>
+          <div style="font-size:17px;font-weight:800;color:#0f172a;margin-bottom:8px;font-family:'DM Sans','Segoe UI',system-ui,sans-serif">${t(title)}</div>
+          <div style="font-size:13.5px;color:#64748b;margin-bottom:26px;line-height:1.6;font-family:'DM Sans','Segoe UI',system-ui,sans-serif">${t(message)}</div>
           <div style="display:flex;gap:10px;justify-content:center">
-            <button class="apx-dlg-cancel" style="padding:9px 22px;border-radius:8px;border:1.5px solid #e2e8f0;background:#fff;color:#475569;font-family:inherit;font-size:13.5px;font-weight:700;cursor:pointer;min-width:90px;">${cancelText}</button>
-            <button class="apx-dlg-ok" style="padding:9px 22px;border-radius:8px;border:1.5px solid ${color};background:${color};color:#fff;font-family:inherit;font-size:13.5px;font-weight:700;cursor:pointer;min-width:90px;">${okText}</button>
+            <button class="apx-dlg-cancel" style="padding:9px 22px;border-radius:8px;border:1.5px solid #e2e8f0;background:#fff;color:#475569;font-family:inherit;font-size:13.5px;font-weight:700;cursor:pointer;min-width:90px;">${esc(cancelText)}</button>
+            <button class="apx-dlg-ok" style="padding:9px 22px;border-radius:8px;border:1.5px solid ${color};background:${color};color:#fff;font-family:inherit;font-size:13.5px;font-weight:700;cursor:pointer;min-width:90px;">${esc(okText)}</button>
           </div>
         </div>`;
 
+      let closed = false;
+      const onKey = e => { if (e.key === 'Escape') close(false); };
       const close = (result) => {
+        if (closed) return;
+        closed = true;
+        // Gỡ listener phím trong mọi trường hợp đóng (trước đây chỉ gỡ khi
+        // bấm Escape → rò 1 listener mỗi lần đóng bằng chuột)
+        document.removeEventListener('keydown', onKey);
         backdrop.style.opacity = '0';
         setTimeout(() => { backdrop.remove(); resolve(result); }, 200);
       };
@@ -155,7 +171,7 @@ export class ConfirmDialog {
       backdrop.querySelector('.apx-dlg-ok').addEventListener('click',     () => close(true));
       backdrop.querySelector('.apx-dlg-cancel').addEventListener('click', () => close(false));
       backdrop.addEventListener('click', e => { if (e.target === backdrop) close(false); });
-      document.addEventListener('keydown', function esc(e) { if (e.key === 'Escape') { close(false); document.removeEventListener('keydown', esc); } });
+      document.addEventListener('keydown', onKey);
 
       // Inject keyframe if not exists
       if (!document.querySelector('#apx-anim-style')) {
@@ -256,11 +272,14 @@ export class Tooltip {
   }
 }
 
-// Auto-init tooltip on DOMContentLoaded
-if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', () => Tooltip.init());
-} else {
-  Tooltip.init();
+// Auto-init tooltip on DOMContentLoaded — chỉ khi có DOM (cho phép import
+// bundle trên Node/SSR/test runner mà không ném "document is not defined")
+if (typeof document !== 'undefined') {
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => Tooltip.init());
+  } else {
+    Tooltip.init();
+  }
 }
 
 // ═══════════════════════════════════════════════════════════

@@ -50,6 +50,7 @@ const CONFIG = {
     'ui/ApexGrid.editing.js',
     'ui/ApexGrid.selection.js',
     'ui/ApexGrid.importExport.js',
+    'ui/ApexGrid.modes.js',
     
     // Main ApexGrid (depends on Grid modules)
     'ui/ApexGrid.js',
@@ -77,7 +78,7 @@ const CONFIG = {
   // Header của bundle
   header: `/**
  * ApexGrid v2.0.0 — Complete Bundle
- * All 13 modules · Single file · UMD compatible · ~220KB unminified
+ * All modules · Single file · UMD compatible · ~500KB unminified
  * License: MIT
  *
  * Usage:

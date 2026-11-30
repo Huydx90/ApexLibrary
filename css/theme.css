@@ -1605,3 +1605,13 @@
 }
 .apx-tree-toggle:hover { background: var(--apx-bg-hover); color: var(--apx-primary); }
 .apx-tree-toggle-leaf { width: 18px; cursor: default; }
+
+/* ── Modes: batch edit / row drag / virtual scroll (ApexGrid.modes.js) ── */
+.apx-row-modified > td:first-child { box-shadow: inset 3px 0 0 var(--apx-warning, #d97706); }
+.apx-row-modified .apx-td { background-image: linear-gradient(rgba(217,119,6,.07), rgba(217,119,6,.07)); }
+.apx-row-draggable { cursor: grab; }
+.apx-row-dragging { opacity: .45; }
+.apx-drop-before > td { box-shadow: inset 0 2px 0 var(--apx-primary); }
+.apx-drop-after  > td { box-shadow: inset 0 -2px 0 var(--apx-primary); }
+.apx-vs-spacer, .apx-vs-spacer:hover { background: transparent !important; }
+.apx-vs-spacer > td { background: transparent !important; }
