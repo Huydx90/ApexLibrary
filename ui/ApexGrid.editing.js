@@ -420,6 +420,9 @@ export class ApexGridEditingMixin {
   }
 
   _closeEditForm() {
+    // Huỷ các Lookup trong dialog (đóng luôn popup chọn của chúng nếu đang mở)
+    Object.values(this._formLookups || {}).forEach(inst => { try { inst.destroy(); } catch (_) { /* đã huỷ */ } });
+    this._formLookups = {};
     if (this._$editFormDialog) {
       this._$editFormDialog.remove();
       this._$editFormDialog = null;
