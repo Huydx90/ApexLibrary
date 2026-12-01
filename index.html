@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ApexGrid v2.0</title>
+<meta name="description" content="ApexGrid — thư viện DataGrid & form cho JavaScript thuần, không phụ thuộc thư viện ngoài.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/theme.css">
+<link rel="stylesheet" href="css/form.css">
+<style>
+  :root { --bg: #f0f2f7; --card: #fff; --ink: #0f172a; --muted: #64748b; --line: #e2e8f0; --accent: #2563eb; --code-bg: #0f172a; --code-ink: #e2e8f0; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: 'DM Sans', system-ui, sans-serif; background: var(--bg); color: var(--ink); -webkit-font-smoothing: antialiased; }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 0 16px; }
+  header { background: #0f172a; color: #f1f5f9; padding: 48px 0 40px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 15px; color: #cbd5e1; }
+  .brand b { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; background: var(--accent); color: #fff; }
+  h1 { font-size: clamp(26px, 4vw, 38px); line-height: 1.15; margin: 18px 0 12px; letter-spacing: -.5px; }
+  .lead { color: #94a3b8; font-size: 15px; line-height: 1.7; max-width: 640px; margin: 0; }
+  .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 24px; }
+  .btn { display: inline-flex; align-items: center; gap: 6px; padding: 10px 16px; border-radius: 8px; font-weight: 700; font-size: 14px; text-decoration: none; border: 1.5px solid transparent; }
+  .btn-primary { background: var(--accent); color: #fff; }
+  .btn-ghost { border-color: #334155; color: #e2e8f0; }
+  .btn:hover { filter: brightness(1.1); }
+  main { padding: 32px 0 64px; display: grid; gap: 24px; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 22px; min-width: 0; }
+  h2 { font-size: 18px; margin: 0 0 6px; }
+  .sub { color: var(--muted); font-size: 13.5px; line-height: 1.6; margin: 0 0 16px; }
+  pre { background: var(--code-bg); color: var(--code-ink); border-radius: 10px; padding: 14px 16px; overflow-x: auto; font: 12.5px/1.65 'DM Mono', ui-monospace, monospace; margin: 0; }
+  .tabs { display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; }
+  .tab { padding: 6px 12px; border-radius: 7px; border: 1.5px solid var(--line); background: #fff; font: 600 13px 'DM Sans', sans-serif; color: var(--muted); cursor: pointer; }
+  .tab[aria-selected="true"] { border-color: var(--accent); color: var(--accent); background: #eff6ff; }
+  .note { font-size: 13px; color: var(--muted); margin: 10px 0 0; line-height: 1.6; }
+  .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+  .demo-link { display: block; padding: 16px; border: 1px solid var(--line); border-radius: 10px; text-decoration: none; color: inherit; }
+  .demo-link:hover { border-color: var(--accent); }
+  .demo-link strong { display: block; margin-bottom: 4px; }
+  .demo-link span { color: var(--muted); font-size: 13px; line-height: 1.5; }
+  code { font-family: 'DM Mono', ui-monospace, monospace; font-size: .92em; }
+  footer { color: var(--muted); font-size: 12.5px; text-align: center; padding: 0 16px 32px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <div class="brand"><b>A</b> ApexGrid <span id="ver">v2.0</span></div>
+    <h1>DataGrid &amp; form cho JavaScript thuần</h1>
+    <p class="lead">Grid với sort, lọc, sửa dòng / ô / hàng loạt, virtual scroll, xuất Excel; form, editor, biểu đồ, gauge… Không phụ thuộc thư viện ngoài — chỉ cần 1 file bundle và 2 file CSS.</p>
+    <div class="actions">
+      <a class="btn btn-primary" href="demo.html">Xem demo đầy đủ →</a>
+      <a class="btn btn-ghost" href="apexgrid-demo.html">Tài liệu tương tác</a>
+    </div>
+  </div>
+</header>
+
+<div class="wrap">
+<main>
+  <section>
+    <h2>Chạy thử ngay</h2>
+    <p class="sub">Grid dưới đây được tạo từ chính các file đang được publish ở trang này — sort, lọc, tìm kiếm, sửa dòng đều dùng được.</p>
+    <div id="live-grid"></div>
+  </section>
+
+  <section>
+    <h2>Nhúng vào trang của bạn</h2>
+    <p class="sub">Chọn nguồn nạp thư viện. Đường dẫn bên dưới được tạo theo địa chỉ trang đang mở.</p>
+    <div class="tabs" role="tablist">
+      <button class="tab" role="tab" aria-selected="true" data-src="pages">Từ trang này</button>
+      <button class="tab" role="tab" aria-selected="false" data-src="cdn">jsDelivr (cố định phiên bản)</button>
+    </div>
+    <pre id="snippet"></pre>
+    <p class="note" id="snippet-note"></p>
+  </section>
+
+  <section>
+    <h2>Demo</h2>
+    <div class="grid-2">
+      <a class="demo-link" href="demo.html"><strong>Demo đầy đủ</strong><span>Mọi component: grid, virtual scroll 50k dòng, form, editor, biểu đồ, gauge, bản đồ, TreeList…</span></a>
+      <a class="demo-link" href="apexgrid-demo.html"><strong>Tài liệu tương tác</strong><span>Từng option của grid kèm code mẫu, bật/tắt và xem kết quả ngay.</span></a>
+    </div>
+  </section>
+</main>
+</div>
+<footer>ApexGrid · MIT License</footer>
+
+<script src="apexgrid-v2.bundle.js"></script>
+<script>
+  const { ApexGrid } = ApexGridV2;
+  document.getElementById('ver').textContent = 'v' + ApexGridV2.version;
+
+  const depts = [{ id: 1, name: 'Kỹ thuật' }, { id: 2, name: 'Kinh doanh' }, { id: 3, name: 'Nhân sự' }];
+  const names = ['Nguyễn Văn An', 'Trần Thị Bình', 'Lê Văn Cường', 'Phạm Thị Dung', 'Hoàng Văn Em', 'Vũ Thị Phương', 'Đặng Văn Giang', 'Bùi Thị Hoa'];
+  new ApexGrid('#live-grid', {
+    keyField: 'id',
+    pageSize: 6,
+    dataSource: names.map((name, i) => ({
+      id: i + 1, name, dept: (i % 3) + 1,
+      salary: 15000000 + i * 4100000, active: i % 3 !== 0,
+      joinDate: `202${i % 5}-0${(i % 9) + 1}-15`,
+    })),
+    columns: [
+      { field: 'name', caption: 'Họ tên' },
+      { field: 'dept', caption: 'Phòng ban', lookup: { dataSource: depts, valueExpr: 'id', displayExpr: 'name' } },
+      { field: 'salary', caption: 'Lương', dataType: 'currency' },
+      { field: 'active', caption: 'Đang làm', dataType: 'boolean' },
+      { field: 'joinDate', caption: 'Ngày vào', dataType: 'date', format: 'dd/MM/yyyy' },
+    ],
+  });
+
+  // Đoạn code nhúng: tạo URL theo địa chỉ trang hiện tại
+  const base = location.href.replace(/[^/]*([?#].*)?$/, '');
+  const host = location.hostname.match(/^([^.]+)\.github\.io$/);
+  const repo = location.pathname.split('/').filter(Boolean)[0] || 'ApexLibrary';
+  const owner = host ? host[1] : 'Huydx90';
+  const cdn = `https://cdn.jsdelivr.net/gh/${owner}/${repo}@v${ApexGridV2.version}/`;
+  const snippet = root => `<link rel="stylesheet" href="${root}css/theme.css">
+<link rel="stylesheet" href="${root}css/form.css">
+<script src="${root}apexgrid-v2.bundle.js"><\/script>
+
+<div id="grid"></div>
+<script>
+  const { ApexGrid } = ApexGridV2;
+  new ApexGrid('#grid', {
+    keyField: 'id',
+    dataSource: [{ id: 1, name: 'An' }, { id: 2, name: 'Bình' }],
+    columns: [{ field: 'name', caption: 'Họ tên' }],
+  });
+<\/script>`;
+  const notes = {
+    pages: 'Luôn là bản mới nhất trên nhánh được publish.',
+    cdn: `Cần tag v${ApexGridV2.version} trên GitHub và repo ở chế độ công khai. Dùng tag cố định để bản cập nhật sau không ảnh hưởng trang đang chạy.`,
+  };
+  const show = src => {
+    document.querySelectorAll('.tab').forEach(t => t.setAttribute('aria-selected', String(t.dataset.src === src)));
+    document.getElementById('snippet').textContent = snippet(src === 'cdn' ? cdn : base);
+    document.getElementById('snippet-note').textContent = notes[src];
+  };
+  document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => show(t.dataset.src)));
+  show('pages');
+</script>
+</body>
+</html>

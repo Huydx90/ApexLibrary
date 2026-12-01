@@ -32,7 +32,7 @@ http.createServer((req, res) => {
     });
     return;
   }
-  const file = path.normalize(path.join(ROOT, urlPath === '/' ? '/demo.html' : urlPath));
+  const file = path.normalize(path.join(ROOT, urlPath === '/' ? '/index.html' : urlPath));
   if (!file.startsWith(ROOT + path.sep) || file.includes(`${path.sep}node_modules${path.sep}`)) {
     res.writeHead(403); res.end('forbidden'); return;
   }
