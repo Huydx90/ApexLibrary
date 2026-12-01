@@ -54,7 +54,7 @@ Tài liệu khác: [Hướng dẫn sử dụng chi tiết](docs/APEX_LIBRARY_USA
 
 ### Cách 2: Nạp từ GitHub Pages hoặc CDN
 
-Sau khi bật GitHub Pages (xem [Publish demo lên GitHub Pages](#publish-demo-lên-github-pages)):
+Sau khi bật GitHub Pages (xem [Publish demo lên GitHub Pages](#publish-demo-lên-github-pages)), thư viện được build và publish lại mỗi lần push lên `main`:
 
 ```html
 <link rel="stylesheet" href="https://huydx90.github.io/ApexLibrary/css/theme.css">
@@ -74,15 +74,29 @@ Cố định phiên bản qua jsDelivr (khuyên dùng cho môi trường thật 
 
 ### Publish demo lên GitHub Pages
 
+Workflow `.github/workflows/pages.yml` tự chạy **mỗi lần push lên `main`**:
+1. Build lại `apexgrid-v2.bundle.js` từ mã nguồn (`node build.js`).
+2. Chạy unit test (`npm test`); nếu lỗi thì **không** deploy.
+3. Gom file cần publish vào `_site/` (`scripts/build-site.cjs`): các trang HTML, bundle, CSS, mã nguồn module, docs.
+4. Deploy lên GitHub Pages.
+
+Nhờ vậy, trên Pages luôn là bundle build từ mã nguồn mới nhất, kể cả khi quên chạy `node build.js` trước khi commit. Trường hợp đó workflow sẽ hiện cảnh báo, vì link jsDelivr và `build-apexgrid.cmd` vẫn dùng file bundle trong repo.
+
+Cài đặt một lần trên GitHub:
 1. **Settings → General → Default branch:** chọn `main`.
 2. **Settings → General → Danger Zone → Change visibility → Public** (hoặc dùng gói GitHub trả phí để giữ repo riêng tư).
-3. **Settings → Pages → Build and deployment:** Source = *Deploy from a branch*, Branch = `main`, thư mục `/ (root)` → **Save**.
-4. Khoảng 1–2 phút sau:
-   - Trang chủ: `https://huydx90.github.io/ApexLibrary/` (`index.html` — có grid chạy thử và đoạn code nhúng)
-   - `https://huydx90.github.io/ApexLibrary/demo.html`
-   - `https://huydx90.github.io/ApexLibrary/apexgrid-demo.html`
+3. **Settings → Pages → Build and deployment → Source:** chọn **GitHub Actions**.
+4. Chạy lần đầu: push lên `main`, hoặc vào tab **Actions → Deploy GitHub Pages → Run workflow**. Tiến trình và link trang xem ở tab Actions.
 
-Repo đã có file `.nojekyll` để GitHub Pages không bỏ qua các file tên bắt đầu bằng `_` (vd `ui/_gridUtils.js`). Các trang demo dùng đường dẫn tương đối nên không cần sửa gì khi publish.
+Sau khi deploy xong:
+- Trang chủ: `https://huydx90.github.io/ApexLibrary/` (`index.html` — có grid chạy thử và đoạn code nhúng)
+- `https://huydx90.github.io/ApexLibrary/demo.html`
+- `https://huydx90.github.io/ApexLibrary/apexgrid-demo.html`
+- Thư viện: `https://huydx90.github.io/ApexLibrary/apexgrid-v2.bundle.js`; dạng ES module: `import { ApexGrid } from 'https://huydx90.github.io/ApexLibrary/index.js'`
+
+Thử ở máy local: `node build.js && node scripts/build-site.cjs`, rồi mở `_site/` bằng một static server bất kỳ.
+
+> Workflow cần GitHub Actions chạy được. Với repo công khai thì Actions miễn phí; nếu tài khoản đang lỗi thanh toán, job sẽ không được khởi động cho tới khi xử lý xong phần Billing.
 
 ---
 
@@ -1536,7 +1550,8 @@ ApexLibrary/                  (root repo)
 ├── e2e/                      test UI đa màn hình — Playwright (fixtures/, server.cjs)
 ├── playwright.config.js      danh sách kích thước màn hình (SCREENS)
 ├── scripts/ci.cjs            npm run ci — chạy CI ở máy local
-└── .github/workflows/        GitHub Actions: unit + UI tests (chỉ chạy khi bấm tay)
+├── scripts/build-site.cjs    gom file publish GitHub Pages vào _site/
+└── .github/workflows/        pages.yml: build + deploy Pages mỗi lần push main; ui-tests.yml: test (bấm tay)
 ```
 
 > `build-apexgrid.cmd` copy sang `..\1. WebACS\wwwroot\lib\apex` tính từ thư mục chứa script — đặt repo này cạnh thư mục `1. WebACS`.

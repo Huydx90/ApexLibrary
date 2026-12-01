@@ -3,6 +3,7 @@
  * Chạy toàn bộ CI ở máy local — cùng các bước với .github/workflows/ui-tests.yml:
  *   1. Unit tests (vitest)
  *   2. Bundle khớp mã nguồn (node build.js không làm đổi apexgrid-v2.bundle.js)
+ *   2b. Gom file publish GitHub Pages (scripts/build-site.cjs → _site/)
  *   3. Kiểm tra từng tính năng của thư viện (Playwright, e2e/features/)
  *   4. Test UI (Playwright) cho từng kích thước màn hình
  *
@@ -53,6 +54,8 @@ step('Bundle khớp mã nguồn', () => {
   }
   return same;
 });
+
+step('Gom file GitHub Pages (_site/)', () => run(process.execPath, ['scripts/build-site.cjs']).status === 0);
 
 if (!skipFeatures) {
   step('Tính năng thư viện', () => run(npx, ['playwright', 'test', '--project=features', '--reporter=line']).status === 0);
