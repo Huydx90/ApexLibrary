@@ -52,6 +52,38 @@ Tài liệu khác: [Hướng dẫn sử dụng chi tiết](docs/APEX_LIBRARY_USA
 </script>
 ```
 
+### Cách 2: Nạp từ GitHub Pages hoặc CDN
+
+Sau khi bật GitHub Pages (xem [Publish demo lên GitHub Pages](#publish-demo-lên-github-pages)):
+
+```html
+<link rel="stylesheet" href="https://huydx90.github.io/ApexLibrary/css/theme.css">
+<link rel="stylesheet" href="https://huydx90.github.io/ApexLibrary/css/form.css">
+<script src="https://huydx90.github.io/ApexLibrary/apexgrid-v2.bundle.js"></script>
+```
+
+Cố định phiên bản qua jsDelivr (khuyên dùng cho môi trường thật — bản cập nhật sau không ảnh hưởng trang đang chạy). Cần tạo tag `v2.0.0` trên GitHub:
+
+```html
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/Huydx90/ApexLibrary@v2.0.0/css/theme.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/Huydx90/ApexLibrary@v2.0.0/css/form.css">
+<script src="https://cdn.jsdelivr.net/gh/Huydx90/ApexLibrary@v2.0.0/apexgrid-v2.bundle.js"></script>
+```
+
+> GitHub Pages (tài khoản miễn phí) và jsDelivr chỉ hoạt động với repo **công khai**. Repo riêng tư: tiếp tục copy file bằng `build-apexgrid.cmd`, hoặc `npm install github:Huydx90/ApexLibrary#v2.0.0` (máy cài cần quyền đọc repo).
+
+### Publish demo lên GitHub Pages
+
+1. **Settings → General → Default branch:** chọn `main`.
+2. **Settings → General → Danger Zone → Change visibility → Public** (hoặc dùng gói GitHub trả phí để giữ repo riêng tư).
+3. **Settings → Pages → Build and deployment:** Source = *Deploy from a branch*, Branch = `main`, thư mục `/ (root)` → **Save**.
+4. Khoảng 1–2 phút sau:
+   - Trang chủ: `https://huydx90.github.io/ApexLibrary/` (`index.html` — có grid chạy thử và đoạn code nhúng)
+   - `https://huydx90.github.io/ApexLibrary/demo.html`
+   - `https://huydx90.github.io/ApexLibrary/apexgrid-demo.html`
+
+Repo đã có file `.nojekyll` để GitHub Pages không bỏ qua các file tên bắt đầu bằng `_` (vd `ui/_gridUtils.js`). Các trang demo dùng đường dẫn tương đối nên không cần sửa gì khi publish.
+
 ---
 
 ## 📊 ApexGrid
@@ -1491,6 +1523,7 @@ ApexLibrary/                  (root repo)
 ├── build-apexgrid.cmd        build + copy sang ..\1. WebACS\wwwroot\lib\apex
 ├── index.js                  danh sách export public (nguồn cho bundle)
 ├── package.json              npm test (vitest)
+├── index.html                trang chủ GitHub Pages (grid chạy thử + code nhúng)
 ├── demo.html, apexgrid-demo.html
 ├── core/                     DataSource, CustomStore, TypeSystem, StateManager, ValidationEngine
 ├── ui/                       ApexGrid (+ .rendering/.events/.editing/.selection/.importExport/.modes),

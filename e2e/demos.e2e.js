@@ -7,7 +7,7 @@
  */
 const { test, expect } = require('@playwright/test');
 
-for (const page_ of ['demo.html', 'apexgrid-demo.html']) {
+for (const page_ of ['index.html', 'demo.html', 'apexgrid-demo.html']) {
   test(`${page_} tải không lỗi và render grid`, async ({ page }, testInfo) => {
     const errors = [];
     page.on('pageerror', err => errors.push(err.message));
